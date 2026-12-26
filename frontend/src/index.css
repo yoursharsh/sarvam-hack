@@ -1,0 +1,166 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+:root {
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+    overflow-x: clip;
+  }
+
+  html,
+  body {
+    background-color: var(--color-obsidian);
+    color: var(--color-on-dark);
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    caret-color: var(--color-accent-teal);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    text-wrap: balance;
+  }
+
+  /* Custom dark scrollbar matching obsidian surfaces */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-obsidian);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+}
+
+.tabular-nums-strict {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* Luxury subtle architectural grid texture for obsidian canvas */
+.obsidian-canvas {
+  background-color: #050608;
+  background-image:
+    radial-gradient(ellipse 72% 44% at 50% -10%, rgba(0, 168, 126, 0.11), transparent 64%),
+    radial-gradient(ellipse 50% 34% at 85% 18%, rgba(73, 79, 223, 0.08), transparent 62%),
+    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+}
+
+/* Tactile press feedback (Emil design-eng: respond instantly on pointer-down) */
+.pressable {
+  transition:
+    transform 150ms var(--ease-out-strong),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift {
+    transition:
+      transform 180ms var(--ease-out-strong),
+      border-color 180ms ease,
+      background-color 180ms ease;
+  }
+  .hover-lift:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+/* GPU-composited neon laser sweep (transform only — zero layout/paint churn) */
+@keyframes laserSweepGpu {
+  0% {
+    transform: translate3d(0, 6px, 0);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(0, 168px, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 6px, 0);
+    opacity: 0.9;
+  }
+}
+
+.animate-laser-sweep-gpu {
+  will-change: transform, opacity;
+  animation: laserSweepGpu 2.05s var(--ease-in-out-strong) infinite;
+}
+
+/* Edge-fade scroll rail mask for 11-language selector */
+.lang-rail-mask {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    #000 14px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    #000 14px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+/* Subtle focus ring */
+:focus-visible {
+  outline: 2px solid var(--color-accent-teal);
+  outline-offset: 2px;
+}
+
+/* Dark-glass Sonner toast polish matching tokens.css */
+[data-sonner-toaster] [data-sonner-toast] {
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  box-shadow:
+    0 20px 44px -14px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Accessibility: Apple reduced-motion & reduced-transparency adaptation */
+@media (prefers-reduced-motion: reduce) {
+  .animate-laser-sweep-gpu {
+    animation: none;
+    transform: translate3d(0, 88px, 0);
+  }
+  .pressable:active:not(:disabled),
+  .hover-lift:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-surface,
+  [data-sonner-toaster] [data-sonner-toast] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: #0f1217 !important;
+  }
+}
