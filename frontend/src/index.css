@@ -1,108 +1,371 @@
 @import "tailwindcss";
 @import "./styles/tokens.css";
 
-:root {
-  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+/* Typed angle custom property for GPU-smooth conic perimeter light glide */
+@property --perimeter-angle {
+  syntax: "<angle>";
+  initial-value: 120deg;
+  inherits: false;
 }
 
 @layer base {
   html {
     scrollbar-gutter: stable;
+    scroll-padding-block-start: 84px;
     overflow-x: clip;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
   }
 
-  html,
   body {
-    background-color: var(--color-obsidian);
-    color: var(--color-on-dark);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     font-family: var(--font-sans);
     font-optical-sizing: auto;
-    caret-color: var(--color-accent-teal);
+    caret-color: var(--accent-sage);
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  ::selection {
+    background-color: var(--accent-sage-soft);
+    color: var(--text-primary);
   }
 
   h1,
   h2,
-  h3,
-  .font-display {
-    font-family: var(--font-display);
-    font-optical-sizing: auto;
+  h3 {
     text-wrap: balance;
   }
 
-  /* Custom dark scrollbar matching obsidian surfaces */
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Theme-aware subtle scrollbars */
   ::-webkit-scrollbar {
     width: 7px;
     height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: var(--color-obsidian);
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--border-strong);
     border-radius: 9999px;
   }
-  ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.24);
-  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
 }
 
 .tabular-nums-strict {
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "lnum" 1;
 }
 
-/* Luxury subtle architectural grid texture for obsidian canvas */
-.obsidian-canvas {
-  background-color: #050608;
+/* Warm natural editorial atmosphere — clean mineral wash, zero neon grid slop */
+.editorial-canvas {
+  background-color: var(--bg-canvas);
   background-image:
-    radial-gradient(ellipse 72% 44% at 50% -10%, rgba(0, 168, 126, 0.11), transparent 64%),
-    radial-gradient(ellipse 50% 34% at 85% 18%, rgba(73, 79, 223, 0.08), transparent 62%),
-    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+    radial-gradient(
+      ellipse 70% 42% at 72% 8%,
+      var(--accent-sage-soft),
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 54% 34% at 18% 0%,
+      var(--accent-ochre-soft),
+      transparent 60%
+    );
+  background-repeat: no-repeat;
 }
 
-/* Tactile press feedback (Emil design-eng: respond instantly on pointer-down) */
+/* Tactile pointer-down press response */
 .pressable {
   transition:
     transform 150ms var(--ease-out-strong),
     background-color 180ms ease,
     border-color 180ms ease,
-    color 180ms ease;
+    color 180ms ease,
+    box-shadow 200ms ease,
+    opacity 180ms ease;
 }
 
 .pressable:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .hover-lift {
-    transition:
-      transform 180ms var(--ease-out-strong),
-      border-color 180ms ease,
-      background-color 180ms ease;
+/* ============================================================================
+ * OPTION #2: LOOPING CONIC PERIMETER GLOW COMMAND BAR
+ * Full 360° amber -> sage-green -> amber rotating perimeter + outer pill focus
+ * ============================================================================ */
+@keyframes perimeterSpin {
+  from {
+    --perimeter-angle: 0deg;
   }
-  .hover-lift:hover:not(:disabled) {
-    transform: translateY(-1px);
+  to {
+    --perimeter-angle: 360deg;
   }
 }
 
-/* GPU-composited neon laser sweep (transform only — zero layout/paint churn) */
+.command-bar-input:focus,
+.command-bar-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.command-perimeter-shell {
+  position: relative;
+  border-radius: 9999px;
+  padding: 1.5px;
+  background: var(--border-hairline);
+  box-shadow: var(--shadow-card);
+  transition:
+    box-shadow 260ms var(--ease-out-strong),
+    background-color 220ms ease;
+}
+
+.command-perimeter-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from var(--perimeter-angle),
+    var(--accent-ochre) 0deg,
+    var(--accent-sage) 130deg,
+    var(--accent-ochre) 245deg,
+    var(--accent-sage) 315deg,
+    var(--accent-ochre) 360deg
+  );
+  opacity: 0.62;
+  transition: opacity 260ms var(--ease-out-strong);
+  pointer-events: none;
+}
+
+/* Soft ambient halo behind perimeter */
+.command-perimeter-shell::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from var(--perimeter-angle),
+    var(--accent-ochre) 0deg,
+    var(--accent-sage) 140deg,
+    var(--accent-ochre) 255deg,
+    var(--accent-sage) 320deg,
+    var(--accent-ochre) 360deg
+  );
+  filter: blur(15px);
+  opacity: 0.16;
+  transition: opacity 320ms var(--ease-out-strong);
+  pointer-events: none;
+  z-index: -1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .command-perimeter-shell:hover::before {
+    opacity: 0.85;
+  }
+  .command-perimeter-shell:hover::after {
+    opacity: 0.25;
+  }
+}
+
+/* Clean focus state lives on the outer rounded Command Bar pill (zero inner input rectangle) */
+.command-perimeter-shell:focus-within {
+  box-shadow:
+    0 0 0 2px var(--accent-sage-border),
+    var(--shadow-card);
+}
+.command-perimeter-shell:focus-within::before {
+  opacity: 1;
+}
+.command-perimeter-shell:focus-within::after {
+  opacity: 0.3;
+}
+
+/* Continuous smooth rotation (respecting prefers-reduced-motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .command-perimeter-shell::before,
+  .command-perimeter-shell::after {
+    animation: perimeterSpin 8s linear infinite;
+  }
+
+  .command-perimeter-shell:focus-within::before,
+  .command-perimeter-shell:focus-within::after {
+    animation: perimeterSpin 5.5s linear infinite;
+  }
+
+  .command-perimeter-shell[data-stage="listening"]::before,
+  .command-perimeter-shell[data-stage="listening"]::after {
+    opacity: 1;
+    animation: perimeterSpin 2.6s linear infinite;
+  }
+  .command-perimeter-shell[data-stage="listening"]::after {
+    opacity: 0.38;
+  }
+
+  .command-perimeter-shell[data-stage="processing"]::before,
+  .command-perimeter-shell[data-stage="processing"]::after {
+    opacity: 0.96;
+    animation: perimeterSpin 1.85s linear infinite;
+  }
+  .command-perimeter-shell[data-stage="processing"]::after {
+    opacity: 0.32;
+  }
+
+  .command-perimeter-shell[data-stage="speaking"]::before,
+  .command-perimeter-shell[data-stage="speaking"]::after {
+    opacity: 1;
+    animation: perimeterSpin 2.35s linear infinite;
+  }
+  .command-perimeter-shell[data-stage="speaking"]::after {
+    opacity: 0.42;
+  }
+}
+
+/* Warm amber-gold perimeter palette when Bulbul TTS is speaking */
+.command-perimeter-shell[data-stage="speaking"]::before,
+.command-perimeter-shell[data-stage="speaking"]::after {
+  background: conic-gradient(
+    from var(--perimeter-angle),
+    transparent 0deg,
+    var(--accent-ochre) 65deg,
+    #f6d38b 150deg,
+    var(--accent-terracotta) 230deg,
+    transparent 305deg,
+    transparent 360deg
+  );
+  opacity: 1;
+}
+.command-perimeter-shell[data-stage="speaking"]::after {
+  opacity: 0.38;
+}
+
+/* Crisp sage confirmation border when expense is saved */
+.command-perimeter-shell[data-stage="saved"]::before {
+  background: var(--accent-sage);
+  opacity: 1;
+}
+.command-perimeter-shell[data-stage="saved"]::after {
+  background: var(--accent-sage);
+  opacity: 0.28;
+}
+
+/* ============================================================================
+ * LIVING WAVEFORM PILL BARS (Apple Intelligence Style — 5 Fluid Vertical Bars)
+ * ============================================================================ */
+@keyframes waveBreathe {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scaleY(0.84);
+    opacity: 1;
+  }
+}
+
+@keyframes waveTravel {
+  0%,
+  100% {
+    transform: scaleY(0.26);
+    opacity: 0.55;
+  }
+  45% {
+    transform: scaleY(0.98);
+    opacity: 1;
+  }
+}
+
+.wave-pill-bar {
+  transform-origin: center;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wave-pill-bar-idle {
+    animation-name: waveBreathe;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+  }
+
+  .wave-pill-bar-processing {
+    animation: waveTravel 0.95s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+}
+
+/* ============================================================================
+ * TACTILE HOVER MICRO-TRANSFORMATIONS (Hover-Pointer Gated)
+ * ============================================================================ */
+.chip-lift {
+  position: relative;
+  transition:
+    transform 180ms var(--ease-out-strong),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 200ms var(--ease-out-strong),
+    color 180ms ease;
+}
+
+.ledger-row-interactive {
+  transition:
+    background-color 180ms ease,
+    transform 200ms var(--ease-out-strong);
+}
+
+.ledger-slide {
+  transition: transform 200ms var(--ease-out-strong);
+}
+
+.dropzone-icon {
+  transition:
+    transform 240ms var(--ease-out-strong),
+    box-shadow 240ms var(--ease-out-strong),
+    border-color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip-lift:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px -8px var(--shadow-color-soft);
+  }
+  .chip-lift:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+  }
+
+  .ledger-row-interactive:hover {
+    background-color: var(--bg-subtle);
+  }
+  .ledger-row-interactive:hover .ledger-slide {
+    transform: translateX(3px);
+  }
+
+  .dropzone-interactive:hover:not(:disabled) .dropzone-icon {
+    transform: translateY(-3px) scale(1.06);
+    border-color: var(--accent-sage-border);
+    box-shadow: 0 10px 20px -10px var(--shadow-color-soft);
+  }
+}
+
+/* GPU-composited holographic laser sweep for Receipt Scanner */
 @keyframes laserSweepGpu {
   0% {
     transform: translate3d(0, 6px, 0);
-    opacity: 0.9;
+    opacity: 0.92;
   }
   50% {
-    transform: translate3d(0, 168px, 0);
+    transform: translate3d(0, 174px, 0);
     opacity: 1;
   }
   100% {
     transform: translate3d(0, 6px, 0);
-    opacity: 0.9;
+    opacity: 0.92;
   }
 }
 
@@ -111,48 +374,45 @@
   animation: laserSweepGpu 2.05s var(--ease-in-out-strong) infinite;
 }
 
-/* Edge-fade scroll rail mask for 11-language selector */
-.lang-rail-mask {
-  mask-image: linear-gradient(
-    to right,
-    transparent 0px,
-    #000 14px,
-    #000 calc(100% - 14px),
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0px,
-    #000 14px,
-    #000 calc(100% - 14px),
-    transparent 100%
-  );
-}
-
-/* Subtle focus ring */
+/* Accessible focus ring (WCAG 2.4.7 & 1.4.11) */
 :focus-visible {
-  outline: 2px solid var(--color-accent-teal);
+  outline: 2px solid var(--accent-sage);
   outline-offset: 2px;
 }
 
-/* Dark-glass Sonner toast polish matching tokens.css */
+/* Dual-theme glass Sonner toasts */
 [data-sonner-toaster] [data-sonner-toast] {
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
-  box-shadow:
-    0 20px 44px -14px rgba(0, 0, 0, 0.88),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--bg-glass-strong) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--shadow-popover) !important;
 }
 
-/* Accessibility: Apple reduced-motion & reduced-transparency adaptation */
+/* Accessibility: reduced motion, reduced transparency, and forced colors */
 @media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
   .animate-laser-sweep-gpu {
     animation: none;
     transform: translate3d(0, 88px, 0);
   }
+  .command-perimeter-shell::before,
+  .command-perimeter-shell::after {
+    animation: none !important;
+  }
+  .wave-pill-bar-idle,
+  .wave-pill-bar-processing {
+    animation: none !important;
+  }
   .pressable:active:not(:disabled),
-  .hover-lift:hover:not(:disabled) {
-    transform: none;
+  .chip-lift:hover:not(:disabled),
+  .chip-lift:active:not(:disabled),
+  .ledger-row-interactive:hover .ledger-slide,
+  .dropzone-interactive:hover:not(:disabled) .dropzone-icon {
+    transform: none !important;
   }
 }
 
@@ -161,6 +421,12 @@
   [data-sonner-toaster] [data-sonner-toast] {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background-color: #0f1217 !important;
+    background-color: var(--bg-surface) !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .editorial-canvas {
+    background-image: none;
   }
 }

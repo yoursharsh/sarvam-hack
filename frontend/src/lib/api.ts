@@ -75,6 +75,18 @@ export async function submitVoiceLog(
   return handleResponse<VoiceLogResponse>(res);
 }
 
+export async function submitVoiceAskText(
+  query: string,
+  language: LanguageCode
+): Promise<VoiceLogResponse> {
+  const res = await fetch(`${API_BASE}/api/voice-ask-text`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query, language }),
+  });
+  return handleResponse<VoiceLogResponse>(res);
+}
+
 export async function submitReceiptScan(
   file: File,
   language: LanguageCode

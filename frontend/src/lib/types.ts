@@ -47,12 +47,29 @@ export interface DashboardData {
   recent_transactions: Expense[];
 }
 
-export interface VoiceLogResponse {
+export interface VoiceLogExpenseResponse {
+  intent: "LOG_EXPENSE";
+  confidence?: number;
   transcript: string;
   detected_language: string;
   expense: Expense;
   dashboard: DashboardData;
 }
+
+export interface VoiceAskResponse {
+  intent: "ASK_QUESTION";
+  confidence?: number;
+  transcript: string;
+  detected_language?: string;
+  answer_text: string;
+  answer_english: string;
+  audio_base64: string;
+  mime_type?: string;
+  speaker: string;
+  language?: string;
+}
+
+export type VoiceLogResponse = VoiceLogExpenseResponse | VoiceAskResponse;
 
 export interface ReceiptItem {
   name: string;

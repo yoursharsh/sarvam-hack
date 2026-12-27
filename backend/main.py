@@ -335,6 +335,164 @@ class VoiceCoachRequest(BaseModel):
     language: str = Field("hi-IN")
 
 
+class VoiceAskTextRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=400)
+    language: str = Field("hi-IN")
+
+
+def classify_voice_intent(transcript: str) -> tuple[str, float]:
+    """Classify a spoken or typed utterance via Sarvam Prism: LOG_EXPENSE vs ASK_QUESTION."""
+    try:
+        resp = sarvam.decisions.create(
+            model="sarvam-prism",
+            state={"user_utterance": transcript},
+            questions={
+                "intent": {
+                    "type": "choice",
+                    "instructions": (
+                        "Decide whether the user is logging/reporting an expense they paid "
+                        "OR asking a question about their spending, budget, or past expenses."
+                    ),
+                    "criteria": {
+                        "LOG_EXPENSE": (
+                            "The user is reporting or recording a completed purchase, payment, or "
+                            "expense they made (e.g. 'Paid 150 for coffee', 'Auto ko 140 rupaye diye', "
+                            "'Zepto pe 420 kharch kiye')."
+                        ),
+                        "ASK_QUESTION": (
+                            "The user is asking a question or requesting totals, category breakdowns, "
+                            "remaining budget, biggest spend, or financial insights (e.g. 'How much "
+                            "did I spend on food?', 'Swiggy pe kitna kharch hua?', 'What is my biggest expense?')."
+                        ),
+                    },
+                }
+            },
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Sarvam Prism intent error: {exc}") from exc
+
+    ans = resp.answers["intent"]
+    intent = str(ans.choice)
+    top_prob = float(ans.probabilities.get(intent, 0.0))
+    return intent, round(top_prob, 4)
+
+
+def extract_and_save_expense(transcript: str, detected_language: str) -> Dict[str, Any]:
+    today_str = date.today().isoformat()
+    extraction_prompt = (
+        f"Extract the expense from this Indian spoken transcript into strict JSON.\n"
+        f"Today's date is {today_str}.\n"
+        f"Allowed categories: {', '.join(CATEGORIES)}.\n"
+        f"Return ONLY a JSON object with keys: "
+        f'"amount" (number in INR, default 0 if unclear), '
+        f'"category" (one of the allowed categories), '
+        f'"merchant" (short merchant or payee name, e.g. "Chai Tapri", "Swiggy", "Auto"), '
+        f'"date" (YYYY-MM-DD, default "{today_str}"), '
+        f'"notes" (concise English summary of what was bought).\n'
+        f"Transcript ({detected_language}): {transcript}"
+    )
+
+    raw_json = call_sarvam_105b(
+        [
+            {
+                "role": "system",
+                "content": "You are a precise Indian personal finance parser. Output valid JSON only.",
+            },
+            {"role": "user", "content": extraction_prompt},
+        ],
+        json_mode=True,
+        max_tokens=400,
+    )
+    parsed = parse_json_payload(raw_json)
+
+    amount = float(parsed.get("amount") or 0)
+    if amount <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Heard: '{transcript}', but couldn't detect a valid rupee amount.",
+        )
+
+    expense = insert_expense(
+        amount=amount,
+        category=str(parsed.get("category") or "Other"),
+        merchant=str(parsed.get("merchant") or "Voice Expense"),
+        expense_date=str(parsed.get("date") or today_str),
+        notes=str(parsed.get("notes") or transcript),
+        source="voice",
+        language=detected_language,
+    )
+    return {"expense": expense, "dashboard": build_dashboard()}
+
+
+def answer_spending_question(query: str, target_language: str) -> Dict[str, Any]:
+    lang = target_language if target_language in SUPPORTED_LANGUAGES else "hi-IN"
+    dash = build_dashboard()
+
+    ledger_lines = [
+        f"- {t['date']} | {t['merchant']} | {t['category']} | Rs {t['amount']:,.0f} | {t['notes']}"
+        for t in dash["recent_transactions"]
+    ]
+    cat_lines = [
+        f"- {c['category']}: Rs {c['amount']:,.0f} ({c['count']} txns, {c['percent']}%)"
+        for c in dash["category_breakdown"]
+    ]
+
+    qa_prompt = (
+        f"User question: {query}\n\n"
+        f"Real ledger data (use ONLY these exact numbers):\n"
+        f"- Monthly budget: Rs {dash['monthly_budget']:,.0f}\n"
+        f"- Total spent: Rs {dash['total_spent']:,.0f} ({dash['spent_percent']}%)\n"
+        f"- Remaining budget: Rs {dash['remaining_budget']:,.0f}\n"
+        f"- Total transactions: {dash['transaction_count']}\n"
+        f"Category totals:\n" + ("\n".join(cat_lines) or "- None") + "\n"
+        f"Transactions:\n" + ("\n".join(ledger_lines) or "- None") + "\n\n"
+        f"Answer the user's question accurately in clear English in 1 to 2 crisp spoken sentences (max 45 words). "
+        f"Cite exact rupee amounts (using ₹). If a merchant/category has no spend, state ₹0 clearly. "
+        f"Plain spoken prose only — no markdown, no bullet points, no emojis."
+    )
+
+    answer_english = call_sarvam_105b(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "You are HisabVoice, a sharp, warm Indian personal finance voice assistant. "
+                    "Answer strictly from the provided SQLite ledger data with exact arithmetic."
+                ),
+            },
+            {"role": "user", "content": qa_prompt},
+        ],
+        max_tokens=220,
+        temperature=0.2,
+    )
+
+    answer_text = translate_text(answer_english, lang)
+    speaker = BULBUL_V4_SPEAKERS[lang]
+
+    try:
+        tts_resp = sarvam.text_to_speech.convert(
+            text=answer_text,
+            language_code=lang,
+            model="bulbul:v4-flash",
+            speaker=speaker,
+            enable_preprocessing=True,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Bulbul TTS error: {exc}") from exc
+
+    if not tts_resp.audios:
+        raise HTTPException(status_code=502, detail="Bulbul TTS returned no audio")
+
+    return {
+        "answer_text": answer_text,
+        "answer_english": answer_english,
+        "audio_base64": tts_resp.audios[0],
+        "mime_type": "audio/wav",
+        "speaker": speaker,
+        "language": lang,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -446,55 +604,59 @@ async def voice_log(
             detail="Could not transcribe any speech from the audio clip. Try speaking clearly closer to the mic.",
         )
 
-    today_str = date.today().isoformat()
-    extraction_prompt = (
-        f"Extract the expense from this Indian spoken transcript into strict JSON.\n"
-        f"Today's date is {today_str}.\n"
-        f"Allowed categories: {', '.join(CATEGORIES)}.\n"
-        f"Return ONLY a JSON object with keys: "
-        f'"amount" (number in INR, default 0 if unclear), '
-        f'"category" (one of the allowed categories), '
-        f'"merchant" (short merchant or payee name, e.g. "Chai Tapri", "Swiggy", "Auto"), '
-        f'"date" (YYYY-MM-DD, default "{today_str}"), '
-        f'"notes" (concise English summary of what was bought).\n'
-        f"Transcript ({detected_language}): {transcript}"
+    intent, confidence = classify_voice_intent(transcript)
+    target_lang = (
+        language
+        if language in SUPPORTED_LANGUAGES
+        else (detected_language if detected_language in SUPPORTED_LANGUAGES else "hi-IN")
     )
 
-    raw_json = call_sarvam_105b(
-        [
-            {
-                "role": "system",
-                "content": "You are a precise Indian personal finance parser. Output valid JSON only.",
-            },
-            {"role": "user", "content": extraction_prompt},
-        ],
-        json_mode=True,
-        max_tokens=400,
-    )
-    parsed = parse_json_payload(raw_json)
+    if intent == "ASK_QUESTION":
+        answer = answer_spending_question(transcript, target_lang)
+        return {
+            "intent": "ASK_QUESTION",
+            "confidence": confidence,
+            "transcript": transcript,
+            "detected_language": detected_language,
+            **answer,
+        }
 
-    amount = float(parsed.get("amount") or 0)
-    if amount <= 0:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Heard: '{transcript}', but couldn't detect a valid rupee amount.",
-        )
-
-    expense = insert_expense(
-        amount=amount,
-        category=str(parsed.get("category") or "Other"),
-        merchant=str(parsed.get("merchant") or "Voice Expense"),
-        expense_date=str(parsed.get("date") or today_str),
-        notes=str(parsed.get("notes") or transcript),
-        source="voice",
-        language=detected_language,
-    )
-
+    saved = extract_and_save_expense(transcript, detected_language)
     return {
+        "intent": "LOG_EXPENSE",
+        "confidence": confidence,
         "transcript": transcript,
         "detected_language": detected_language,
-        "expense": expense,
-        "dashboard": build_dashboard(),
+        **saved,
+    }
+
+
+@app.post("/api/voice-ask-text")
+def voice_ask_text(payload: VoiceAskTextRequest) -> Dict[str, Any]:
+    query = payload.query.strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="Empty query")
+
+    lang = payload.language if payload.language in SUPPORTED_LANGUAGES else "hi-IN"
+    intent, confidence = classify_voice_intent(query)
+
+    if intent == "LOG_EXPENSE":
+        saved = extract_and_save_expense(query, lang)
+        return {
+            "intent": "LOG_EXPENSE",
+            "confidence": confidence,
+            "transcript": query,
+            "detected_language": lang,
+            **saved,
+        }
+
+    answer = answer_spending_question(query, lang)
+    return {
+        "intent": "ASK_QUESTION",
+        "confidence": confidence,
+        "transcript": query,
+        "detected_language": lang,
+        **answer,
     }
 
 

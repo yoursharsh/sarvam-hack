@@ -1,3 +1,5 @@
+import type { UICopy } from "./i18n";
+import type { ResolvedTheme } from "./theme";
 import type { LanguageOption } from "./types";
 
 export const CATEGORIES = [
@@ -80,16 +82,33 @@ export const LANGUAGES: LanguageOption[] = [
   },
 ];
 
-export const CATEGORY_COLORS: Record<string, string> = {
-  "Food & Dining": "#00a87e",
-  Groceries: "#4f55f1",
-  Transport: "#ec7e00",
-  Shopping: "#e61e49",
-  "Bills & Utilities": "#0ea5e9",
-  Entertainment: "#a855f7",
-  Health: "#22c55e",
-  Other: "#94a3b8",
+// Clearly distinct Spend Mix colors — zero duplicate greens across Food & Dining vs Bills & Utilities
+const LIGHT_CATEGORY_COLORS: Record<string, string> = {
+  "Food & Dining": "#1F5E4B", // Deep Forest Sage
+  Groceries: "#B8860B", // Burnished Ochre
+  Shopping: "#C85A32", // Warm Terracotta
+  "Bills & Utilities": "#3B6B9B", // Mineral Slate Blue
+  Transport: "#7C4D8F", // Deep Plum
+  Entertainment: "#A65E2E", // Warm Copper
+  Health: "#0F766E", // Deep Teal
+  Other: "#78716C", // Warm Stone
 };
+
+const DARK_CATEGORY_COLORS: Record<string, string> = {
+  "Food & Dining": "#52B788", // Luminous Sage
+  Groceries: "#E5A93C", // Warm Amber-Gold
+  Shopping: "#E06D53", // Terracotta Coral
+  "Bills & Utilities": "#6C91BF", // Slate Blue
+  Transport: "#A78BFA", // Soft Plum
+  Entertainment: "#D98A54", // Warm Copper
+  Health: "#45B5AA", // Seafoam
+  Other: "#B0A89E", // Warm Sand
+};
+
+export function getCategoryColor(category: string, theme: ResolvedTheme): string {
+  const map = theme === "dark" ? DARK_CATEGORY_COLORS : LIGHT_CATEGORY_COLORS;
+  return map[category] ?? map.Other;
+}
 
 export function formatINR(amount: number): string {
   const abs = Math.abs(amount);
@@ -100,15 +119,9 @@ export function formatINR(amount: number): string {
 }
 
 /**
- * Formats ISO date strings (YYYY-MM-DD) as "Today", "Yesterday", or crisp "23 Dec".
+ * Formats ISO dates (YYYY-MM-DD) using fully localized Today / Yesterday / N days ago / short month.
  */
-export function formatRelativeDate(
-  isoDate: string,
-  labels: { today: string; yesterday: string } = {
-    today: "Today",
-    yesterday: "Yesterday",
-  }
-): string {
+export function formatRelativeDate(isoDate: string, copy: UICopy): string {
   const parts = isoDate.split("-").map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
 
@@ -119,10 +132,11 @@ export function formatRelativeDate(
     (todayMidnight.getTime() - target.getTime()) / (1000 * 60 * 60 * 24)
   );
 
-  if (diffDays === 0) return labels.today;
-  if (diffDays === 1) return labels.yesterday;
+  if (diffDays === 0) return copy.today;
+  if (diffDays === 1) return copy.yesterday;
   if (diffDays > 1 && diffDays < 7) {
-    return `${diffDays}d ago`;
+    return copy.daysAgo(diffDays);
   }
-  return target.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const monthName = copy.monthsShort[target.getMonth()] ?? "";
+  return `${target.getDate()} ${monthName}`;
 }
