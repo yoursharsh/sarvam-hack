@@ -61,6 +61,26 @@
   font-optical-sizing: auto;
 }
 
+/* Complex Indic script line-height & vowel-sign clipping protection (Devanagari, Dravidian, Eastern, Western) */
+:root:not([lang="en-IN"]):not([lang="en"]) .font-editorial {
+  line-height: 1.24;
+  padding-block: 0.04em;
+}
+
+:root:is([lang="te-IN"], [lang="kn-IN"], [lang="ml-IN"], [lang="ta-IN"], [lang="od-IN"]) body {
+  line-height: 1.58;
+}
+
+:root:is([lang="hi-IN"], [lang="mr-IN"], [lang="bn-IN"], [lang="gu-IN"], [lang="pa-IN"]) body {
+  line-height: 1.52;
+}
+
+/* Prevent tall Indic ascenders/descenders (matras/conjuncts) from clipping inside compact pills */
+:root:not([lang="en-IN"]):not([lang="en"]) button,
+:root:not([lang="en-IN"]):not([lang="en"]) input {
+  line-height: 1.38;
+}
+
 .tabular-nums-strict {
   font-variant-numeric: tabular-nums;
 }
@@ -188,25 +208,15 @@
   opacity: 0.3;
 }
 
-/* Continuous smooth rotation (respecting prefers-reduced-motion) */
+/* Purposeful perimeter rotation ONLY during active user states (calm and still at idle) */
 @media (prefers-reduced-motion: no-preference) {
-  .command-perimeter-shell::before,
-  .command-perimeter-shell::after {
-    animation: perimeterSpin 8s linear infinite;
-  }
-
-  .command-perimeter-shell:focus-within::before,
-  .command-perimeter-shell:focus-within::after {
-    animation: perimeterSpin 5.5s linear infinite;
-  }
-
   .command-perimeter-shell[data-stage="listening"]::before,
   .command-perimeter-shell[data-stage="listening"]::after {
     opacity: 1;
     animation: perimeterSpin 2.6s linear infinite;
   }
   .command-perimeter-shell[data-stage="listening"]::after {
-    opacity: 0.38;
+    opacity: 0.36;
   }
 
   .command-perimeter-shell[data-stage="processing"]::before,
@@ -215,7 +225,7 @@
     animation: perimeterSpin 1.85s linear infinite;
   }
   .command-perimeter-shell[data-stage="processing"]::after {
-    opacity: 0.32;
+    opacity: 0.30;
   }
 
   .command-perimeter-shell[data-stage="speaking"]::before,
@@ -224,7 +234,7 @@
     animation: perimeterSpin 2.35s linear infinite;
   }
   .command-perimeter-shell[data-stage="speaking"]::after {
-    opacity: 0.42;
+    opacity: 0.38;
   }
 }
 
@@ -285,11 +295,13 @@
 
 .wave-pill-bar {
   transform-origin: center;
-  will-change: transform;
+  transition: transform 200ms var(--ease-out-strong), opacity 200ms ease;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .wave-pill-bar-idle {
+  /* Calm at rest; subtle purposeful lift on hover/focus; live animation during processing/voice */
+  .wave-pill-trigger:hover .wave-pill-bar-idle,
+  .wave-pill-trigger:focus-visible .wave-pill-bar-idle {
     animation-name: waveBreathe;
     animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
@@ -395,6 +407,9 @@
   body {
     transition: none;
   }
+  .animate-pulse {
+    animation: none !important;
+  }
   .animate-laser-sweep-gpu {
     animation: none;
     transform: translate3d(0, 88px, 0);
@@ -428,5 +443,14 @@
 @media (forced-colors: active) {
   .editorial-canvas {
     background-image: none;
+  }
+  button,
+  input,
+  select {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
   }
 }

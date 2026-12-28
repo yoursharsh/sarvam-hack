@@ -110,24 +110,94 @@ export function getCategoryColor(category: string, theme: ResolvedTheme): string
   return map[category] ?? map.Other;
 }
 
-export function formatINR(amount: number): string {
-  const abs = Math.abs(amount);
-  const formatted = new Intl.NumberFormat("en-IN", {
-    maximumFractionDigits: abs % 1 === 0 ? 0 : 2,
-  }).format(abs);
-  return `${amount < 0 ? "-" : ""}₹${formatted}`;
+// Unicode zero codepoints for all supported Indic numeral scripts + fullwidth digits
+const LOCALIZED_DIGIT_ZERO_STARTS = [
+  0x0966, // Devanagari (Hindi / Marathi) ०-९
+  0x09e6, // Bengali ০-৯
+  0x0a66, // Gurmukhi (Punjabi) ੦-੯
+  0x0ae6, // Gujarati ૦-૯
+  0x0b66, // Odia ୦-୯
+  0x0be6, // Tamil ௦-௯
+  0x0c66, // Telugu ౦-౯
+  0x0ce6, // Kannada ೦-೯
+  0x0d66, // Malayalam ൦-൯
+  0xff10, // Fullwidth ０-９
+];
+
+/**
+ * Converts native Indic script digits (e.g. "४२०.५०", "৪২০", "౪౨౦") into ASCII digits
+ * while preserving decimal point and minus sign.
+ */
+export function normalizeLocalizedDigits(raw: string): string {
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    let converted: string | null = null;
+    for (const start of LOCALIZED_DIGIT_ZERO_STARTS) {
+      if (code >= start && code <= start + 9) {
+        converted = String(code - start);
+        break;
+      }
+    }
+    out += converted ?? raw[i];
+  }
+  return out;
 }
 
 /**
- * Formats ISO dates (YYYY-MM-DD) using fully localized Today / Yesterday / N days ago / short month.
+ * Parses user-typed monetary values supporting Indic script digits, rupee symbols, commas,
+ * and decimal rupee amounts. Returns NaN for malformed or non-numeric strings.
  */
-export function formatRelativeDate(isoDate: string, copy: UICopy): string {
+export function parseLocalizedNumber(raw: string): number {
+  const ascii = normalizeLocalizedDigits(raw)
+    .replace(/[₹,\s]/g, "")
+    .trim();
+  if (!ascii || !/^-?(?:\d+\.?\d*|\.\d+)$/.test(ascii)) {
+    return Number.NaN;
+  }
+  const value = Number(ascii);
+  return Number.isFinite(value) ? value : Number.NaN;
+}
+
+export function formatINR(amount: number): string {
+  if (!Number.isFinite(amount)) return "₹0";
+  const rounded = Math.round(amount * 100) / 100;
+  const isNegative = rounded < 0;
+  const abs = Math.abs(rounded);
+  const hasDecimals = Math.abs(abs - Math.round(abs)) > 0.001;
+  const formatted = new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  }).format(abs);
+  return `${isNegative ? "-" : ""}₹${formatted}`;
+}
+
+/**
+ * Formats ISO dates (YYYY-MM-DD) using fully localized Today / Yesterday / N days ago / short month,
+ * anchored to the backend's Asia/Kolkata today date when provided.
+ * Includes the 4-digit year whenever the transaction belongs to a different calendar year.
+ */
+export function formatRelativeDate(
+  isoDate: string,
+  copy: UICopy,
+  referenceTodayIso?: string
+): string {
   const parts = isoDate.split("-").map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
 
   const target = new Date(parts[0], parts[1] - 1, parts[2]);
-  const now = new Date();
-  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let todayMidnight: Date;
+  if (referenceTodayIso) {
+    const r = referenceTodayIso.split("-").map(Number);
+    todayMidnight =
+      r.length === 3 && !r.some(Number.isNaN)
+        ? new Date(r[0], r[1] - 1, r[2])
+        : new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  } else {
+    const now = new Date();
+    todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
   const diffDays = Math.round(
     (todayMidnight.getTime() - target.getTime()) / (1000 * 60 * 60 * 24)
   );
@@ -138,5 +208,8 @@ export function formatRelativeDate(isoDate: string, copy: UICopy): string {
     return copy.daysAgo(diffDays);
   }
   const monthName = copy.monthsShort[target.getMonth()] ?? "";
+  if (target.getFullYear() !== todayMidnight.getFullYear()) {
+    return `${target.getDate()} ${monthName} ${target.getFullYear()}`;
+  }
   return `${target.getDate()} ${monthName}`;
 }

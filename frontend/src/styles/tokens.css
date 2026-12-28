@@ -26,10 +26,10 @@
   --text-secondary: light-dark(#4e4841, #d2cac0);
   --text-tertiary: light-dark(#615b54, #b6afa5);
 
-  /* Structural Hairlines & Input Boundaries */
-  --border-hairline: light-dark(rgba(26, 24, 22, 0.09), rgba(242, 237, 230, 0.09));
-  --border-strong: light-dark(rgba(26, 24, 22, 0.18), rgba(242, 237, 230, 0.19));
-  --border-input: light-dark(rgba(26, 24, 22, 0.22), rgba(242, 237, 230, 0.22));
+  /* Structural Hairlines & WCAG 1.4.11 (>= 3:1) Input Boundaries */
+  --border-hairline: light-dark(rgba(26, 24, 22, 0.10), rgba(242, 237, 230, 0.11));
+  --border-strong: light-dark(rgba(26, 24, 22, 0.24), rgba(242, 237, 230, 0.25));
+  --border-input: light-dark(#8b8379, #726b63);
 
   /* Mineral Accent Fills & Text-Safe Accents */
   --accent-sage: light-dark(#1f5e4b, #52b788);
@@ -61,14 +61,48 @@
   --shadow-card: 0 1px 2px var(--shadow-color-edge), 0 12px 32px -18px var(--shadow-color-soft);
   --shadow-popover: 0 18px 48px -12px var(--shadow-color-pop), 0 2px 8px var(--shadow-color-edge);
 
+  /* Receipt Scanner Overlay Tokens (theme-consistent) */
+  --scan-scrim-top: light-dark(rgba(26, 24, 22, 0.24), rgba(15, 14, 12, 0.45));
+  --scan-scrim-mid: light-dark(rgba(31, 94, 75, 0.14), rgba(31, 94, 75, 0.22));
+  --scan-pill-bg: light-dark(rgba(26, 24, 22, 0.88), rgba(15, 14, 12, 0.88));
+  --scan-pill-fg: #b8f1d4;
+
   /* Motion Curves */
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 @theme {
-  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-serif:
+    "Fraunces",
+    "Noto Sans Devanagari",
+    "Noto Sans Telugu",
+    "Noto Sans Tamil",
+    "Noto Sans Kannada",
+    "Noto Sans Malayalam",
+    "Noto Sans Bengali",
+    "Noto Sans Gujarati",
+    "Noto Sans Gurmukhi",
+    "Noto Sans Oriya",
+    "Nirmala UI",
+    Georgia,
+    serif;
+  --font-sans:
+    "Plus Jakarta Sans",
+    "Noto Sans Devanagari",
+    "Noto Sans Telugu",
+    "Noto Sans Tamil",
+    "Noto Sans Kannada",
+    "Noto Sans Malayalam",
+    "Noto Sans Bengali",
+    "Noto Sans Gujarati",
+    "Noto Sans Gurmukhi",
+    "Noto Sans Oriya",
+    "Nirmala UI",
+    "Kohinoor Devanagari",
+    system-ui,
+    -apple-system,
+    sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-canvas: var(--bg-canvas);

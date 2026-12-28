@@ -44,5 +44,11 @@ export function AnimatedINR({ value, className = "" }: AnimatedINRProps) {
     return unsubscribe;
   }, [springVal, value]);
 
-  return <span className={`tabular-nums-strict ${className}`}>{formatINR(display)}</span>;
+  const settledText = formatINR(value);
+  return (
+    <span className={`tabular-nums-strict ${className}`}>
+      <span aria-hidden="true">{formatINR(display)}</span>
+      <span className="sr-only">{settledText}</span>
+    </span>
+  );
 }

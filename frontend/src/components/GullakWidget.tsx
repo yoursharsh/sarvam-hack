@@ -21,34 +21,42 @@ export function GullakWidget({
   const prefersReduced = Boolean(useReducedMotion());
   const copy = UI_COPY[language] ?? UI_COPY["en-IN"];
 
-  // Fill ratio based on remaining_budget / monthly_budget (0..1)
-  const rawFill =
-    dashboard.monthly_budget > 0
-      ? dashboard.remaining_budget / dashboard.monthly_budget
-      : 0;
-  const fillRatio = Math.max(0, Math.min(1, rawFill));
-  const fillPct = Math.round(fillRatio * 100);
-
-  // Real-data month-end pace projection
-  const now = new Date();
-  const currentDay = Math.max(1, now.getDate());
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const currentMonthName =
-    copy.monthsFull[now.getMonth()] ?? copy.monthsShort[now.getMonth()] ?? "";
-  const dailyAvg = dashboard.total_spent / currentDay;
-  const projectedLeft = Math.max(
-    0,
-    Math.round(dashboard.monthly_budget - dailyAvg * daysInMonth)
+  // Backend-computed IST exact fill ratio & month-end projection
+  const fillPct = Math.round(
+    Math.max(0, Math.min(100, dashboard.gullak_fill_percent))
   );
+  const fillRatio = Math.max(0, Math.min(1, dashboard.gullak_fill_percent / 100));
+
+  const monthIndex = Math.max(0, Math.min(11, (dashboard.period?.month ?? 1) - 1));
+  const currentMonthName =
+    copy.monthsFull[monthIndex] ?? copy.monthsShort[monthIndex] ?? "";
+  const projectedLeft = Math.max(0, Math.round(dashboard.projected_month_end_left));
 
   // SVG belly vertical bounds: top y=24, bottom y=72 (height=48)
   const fillHeight = 48 * fillRatio;
   const fillY = 72 - fillHeight;
 
   const paceMessage =
-    projectedLeft > 0
+    dashboard.budget_status === "over_budget"
+      ? copy.overBudgetBy(formatINR(Math.abs(dashboard.remaining_budget)))
+      : dashboard.budget_status === "exhausted"
+      ? copy.budgetExhaustedPace
+      : dashboard.transaction_count === 0
+      ? copy.paceInsufficientData
+      : projectedLeft > 0
       ? copy.paceProjectedLeft(currentMonthName, formatINR(projectedLeft))
       : copy.paceProjectedZero(currentMonthName);
+
+  const accessibleGullakLabel = `${copy.gullakAria(fillPct)} — ${formatINR(
+    dashboard.remaining_budget
+  )} / ${formatINR(dashboard.monthly_budget)}`;
+
+  const badgeTone =
+    dashboard.budget_status === "over_budget" || dashboard.budget_status === "exhausted"
+      ? "border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta-text)]"
+      : dashboard.budget_status === "watch_pace" || dashboard.budget_status === "low_headroom"
+      ? "border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] text-[var(--accent-ochre-text)]"
+      : "border-[var(--accent-sage-border)] bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]";
 
   return (
     <div
@@ -59,7 +67,7 @@ export function GullakWidget({
       <div
         className="relative flex h-[76px] w-[78px] shrink-0 items-center justify-center"
         role="img"
-        aria-label={copy.gullakAria(fillPct)}
+        aria-label={accessibleGullakLabel}
       >
         {/* Metallic ₹ Coin Flipping Out of Slot on Expense Save */}
         <AnimatePresence>
@@ -99,7 +107,6 @@ export function GullakWidget({
           aria-hidden="true"
         >
           <defs>
-            {/* Warm 3D terracotta clay radial lighting */}
             <radialGradient id="gullakClayBody" cx="35%" cy="30%" r="68%">
               <stop offset="0%" stopColor="#E48B6A" />
               <stop offset="48%" stopColor="#C25937" />
@@ -107,33 +114,28 @@ export function GullakWidget({
               <stop offset="100%" stopColor="#692613" />
             </radialGradient>
 
-            {/* Inner dark clay hollow behind fill level */}
             <linearGradient id="gullakInnerHollow" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#4A1A0D" stopOpacity="0.88" />
               <stop offset="100%" stopColor="#2B0E06" stopOpacity="0.94" />
             </linearGradient>
 
-            {/* Luminous remaining-budget fill (warm sage-gold mineral blend) */}
             <linearGradient id="gullakFillGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#F2CA6B" />
               <stop offset="42%" stopColor="#52B788" />
               <stop offset="100%" stopColor="#1F5E4B" />
             </linearGradient>
 
-            {/* Soft specular clay rim highlight */}
             <linearGradient id="gullakHighlight" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#FFF4EA" stopOpacity="0.52" />
               <stop offset="55%" stopColor="#FFF4EA" stopOpacity="0.06" />
               <stop offset="100%" stopColor="#FFF4EA" stopOpacity="0" />
             </linearGradient>
 
-            {/* Clip path for inner belly fill window */}
             <clipPath id="gullakBellyWindowClip">
               <ellipse cx="44" cy="48" rx="22" ry="20.5" />
             </clipPath>
           </defs>
 
-          {/* Ground contact shadow */}
           <ellipse
             cx="44"
             cy="77"
@@ -143,13 +145,11 @@ export function GullakWidget({
             opacity="0.22"
           />
 
-          {/* Rounded 3D Clay Gullak Pot Body */}
           <path
             d="M31 19 C22 23, 12 34, 12 49 C12 65, 25 74, 44 74 C63 74, 76 65, 76 49 C76 34, 66 23, 57 19 C55 15, 51 12, 44 12 C37 12, 33 15, 31 19 Z"
             fill="url(#gullakClayBody)"
           />
 
-          {/* Subtle traditional painted mineral collar bands */}
           <path
             d="M27.5 23.5 Q44 27.5 60.5 23.5"
             fill="none"
@@ -159,7 +159,6 @@ export function GullakWidget({
             strokeLinecap="round"
           />
 
-          {/* Top Recessed Coin Slot with Clay Rim */}
           <ellipse cx="44" cy="17.5" rx="11.5" ry="3.2" fill="#7B2D17" />
           <rect
             x="35.5"
@@ -177,7 +176,6 @@ export function GullakWidget({
             strokeLinecap="round"
           />
 
-          {/* Recessed Front Gauge Window showing Dynamic Fill Level */}
           <ellipse
             cx="44"
             cy="48"
@@ -190,7 +188,6 @@ export function GullakWidget({
           />
           <ellipse cx="44" cy="48" rx="22" ry="20.5" fill="url(#gullakInnerHollow)" />
 
-          {/* Spring-Animated Remaining Budget Fill */}
           <g clipPath="url(#gullakBellyWindowClip)">
             <motion.rect
               x="20"
@@ -204,7 +201,6 @@ export function GullakWidget({
               }
               fill="url(#gullakFillGrad)"
             />
-            {/* Crisp golden surface meniscus line */}
             {fillRatio > 0.03 && (
               <motion.ellipse
                 cx="44"
@@ -223,7 +219,6 @@ export function GullakWidget({
             )}
           </g>
 
-          {/* Subtle embossed ₹ Rupee Emblem centered on the Gullak */}
           <text
             x="44"
             y="54.5"
@@ -241,7 +236,6 @@ export function GullakWidget({
             ₹
           </text>
 
-          {/* Curved 3D specular clay sheen along top-left shoulder */}
           <path
             d="M21 36 C20 29, 25 23, 32 20.5"
             fill="none"
@@ -258,14 +252,16 @@ export function GullakWidget({
           <span className="text-[12px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
             {copy.gullakTitle}
           </span>
-          <span className="tabular-nums-strict rounded-full border border-[var(--accent-sage-border)] bg-[var(--accent-sage-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--accent-sage)]">
+          <span
+            className={`tabular-nums-strict rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-semibold ${badgeTone}`}
+          >
             {copy.gullakFullPct(fillPct)}
           </span>
         </div>
 
         <p className="tabular-nums-strict mt-1 text-[13px] leading-[1.52] text-[var(--text-secondary)]">
           {loading ? (
-            <span className="inline-block h-4 w-56 animate-pulse rounded bg-[var(--bg-subtle)]" />
+            <span className="inline-block h-4 w-full max-w-[220px] rounded bg-[var(--bg-subtle)] motion-safe:animate-pulse" />
           ) : (
             paceMessage
           )}

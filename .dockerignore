@@ -1,0 +1,26 @@
+# Never copy secrets, local environments, databases, or generated artifacts into Docker context
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.venv
+venv
+backend/hisab.db
+backend/hisab.db-wal
+backend/hisab.db-shm
+*.db
+*.db-wal
+*.db-shm
+**/__pycache__
+*.pyc
+*.pyo
+backend/tests
+frontend/node_modules
+frontend/dist
+frontend/tests
+frontend/tsconfig.tsbuildinfo
+node_modules
+docs
+scripts
+*.log

@@ -243,33 +243,99 @@ export function VoiceWaveCanvas({
     };
 
     resize();
-    window.addEventListener("resize", resize);
 
     if (prefersReduced) {
       drawFrame(true);
+      const onResizeStatic = () => {
+        resize();
+        drawFrame(true);
+      };
+      window.addEventListener("resize", onResizeStatic);
       return () => {
-        window.removeEventListener("resize", resize);
+        window.removeEventListener("resize", onResizeStatic);
       };
     }
 
+    let isOnScreen = true;
+    let isDocVisible = typeof document === "undefined" ? true : !document.hidden;
+
+    const shouldAnimateNow = () => {
+      if (!isOnScreen || !isDocVisible) return false;
+      const cur = stageRef.current;
+      return (
+        cur === "listening" ||
+        cur === "processing" ||
+        cur === "speaking" ||
+        performance.now() < gatherUntilRef.current
+      );
+    };
+
+    const stopLoop = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+
     const loop = () => {
+      if (!shouldAnimateNow()) {
+        rafId = null;
+        drawFrame(true);
+        return;
+      }
       const speedMult =
         stageRef.current === "listening" || stageRef.current === "speaking"
           ? 1.55
-          : stageRef.current === "processing"
-          ? 1.35
-          : 1.0;
+          : 1.35;
       time += 0.016 * speedMult;
       drawFrame(false);
       rafId = requestAnimationFrame(loop);
     };
 
-    rafId = requestAnimationFrame(loop);
-    return () => {
-      window.removeEventListener("resize", resize);
-      if (rafId !== null) cancelAnimationFrame(rafId);
+    const syncAnimationState = () => {
+      if (shouldAnimateNow()) {
+        if (rafId === null) {
+          rafId = requestAnimationFrame(loop);
+        }
+      } else {
+        stopLoop();
+        drawFrame(true);
+      }
     };
-  }, [prefersReduced, theme, audioLevelRef]);
+
+    const onResize = () => {
+      resize();
+      if (rafId === null) drawFrame(true);
+    };
+
+    const onVisibilityChange = () => {
+      isDocVisible = !document.hidden;
+      syncAnimationState();
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined" && canvas.parentElement) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          isOnScreen = entries.some((entry) => entry.isIntersecting);
+          syncAnimationState();
+        },
+        { threshold: 0.01 }
+      );
+      observer.observe(canvas.parentElement);
+    }
+
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    syncAnimationState();
+
+    return () => {
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      observer?.disconnect();
+      stopLoop();
+    };
+  }, [prefersReduced, theme, stage, saveFlyTrigger, audioLevelRef]);
 
   // Ephemeral Sage-Gold Comet Arc from Command Bar -> Recent Ledger on LOG_EXPENSE Save
   useEffect(() => {

@@ -29,7 +29,7 @@ function syncMeta(stored: ResolvedTheme | null) {
  * Dual-theme hook aligned with Modern Web Guidance:
  * - Reflects override through <meta name="color-scheme"> so CSS light-dark() updates natively
  * - Persists explicit overrides in localStorage and syncs across tabs
- * - Returns resolvedTheme ("light" | "dark") for WebGL shaders, Recharts, and Sonner
+ * - Returns resolvedTheme ("light" | "dark") for VoiceWaveCanvas, Recharts, and Sonner
  */
 export function useTheme() {
   const [stored, setStored] = useState<ResolvedTheme | null>(() => getStoredTheme());
