@@ -38,10 +38,10 @@ Daily household spending in India is fragmented across instant UPI payments (Swi
 - **Neuro-Symbolic Deterministic Financial Q&A:** Financial questions never rely on an LLM guessing arithmetic over a truncated list. Sarvam-105B emits a strict allowlisted `FinancialQuerySchema`, the backend runs parameterized SQLite integer-paise aggregation across the full session ledger, and Sarvam-105B explains only the verified numbers.
 - **Conversational Expense Correction:** Follow-up corrections update the existing transaction record in place, display before/after values, ask for clarification when multiple recent entries match, and support one-click Undo.
 - **Two-Step Intelligent Receipt Review:** Document AI OCR + Sarvam-105B structured extraction never silently inserts unverified bills. Receipts go through format/magic-byte/PDF-page validation, footer-preserving text windowing, GST-aware integer-paise reconciliation, duplicate detection, and an editable review card before persisting both the expense and all line items.
-- **Impulse-Buy Oracle with Financial Guardrails:** Combines Sarvam Prism's calibrated `BUY / WAIT / SKIP` decision and 1–10 impact score with deterministic remaining-after balance, before/after daily allowance, equivalent safe-spending days, and a transparent guardrail preventing a `BUY` recommendation when a purchase exceeds remaining budget.
-- **Spoken Voice Money Coach:** Generates concise 2–3 sentence coaching summaries strictly from active-month metrics, caches valid responses per session/language/ledger revision, and degrades cleanly to text-only with a standalone `/api/tts-retry` action if speech synthesis is unavailable.
-- **True Monthly Accounting & Clay Gullak:** Strictly isolates active calendar-month expenditure in `Asia/Kolkata` timezone using integer-paise arithmetic (`backend/accounting.py`), keeps historical transactions searchable via pagination without distorting monthly totals, and visualizes remaining headroom through an interactive terracotta **Gullak**.
-- **Warm Editorial Dual-Theme UI & Accessibility:** Warm Alabaster (light) and Warm Obsidian (dark) themes, WCAG 2.2 AA contrast tokens, WAI-ARIA APG keyboard listbox navigation, `prefers-reduced-motion` support, and Indic numeral normalization (`०-९`, `০-৯`, `౪-౯`, etc.).
+- **Impulse-Buy Oracle & Live Affordability Simulator:** Pair a zero-API-cost live price slider and before/after daily-pace preview with Sarvam Prism's calibrated `BUY / WAIT / SKIP` decision, 1–10 impact gauge, equivalent safe-spending days, and a transparent guardrail preventing a `BUY` recommendation when a purchase exceeds remaining budget.
+- **Spoken Voice Money Coach & Filterable Activity Ledger:** Generates concise 2–3 sentence coaching summaries strictly from active-month metrics (cached per session/language/ledger revision with graceful text-only `/api/tts-retry` fallback), paired with an interactive Spend Mix donut and a date-grouped (`Today` / `Yesterday` / `Earlier`), searchable, category-filterable Activity Ledger.
+- **True Monthly Accounting & Interactive 3D Gullak:** Strictly isolates active calendar-month expenditure in `Asia/Kolkata` timezone using integer-paise arithmetic (`backend/accounting.py`), keeps historical transactions accessible via pagination without distorting monthly totals, and visualizes remaining headroom through a procedural Three.js/React Three Fiber **3D Gullak** (`frameloop="demand"`, 5 handcrafted finishes, stone plinth with inlaid budget channel, and automatic SVG fallback when WebGL is unavailable).
+- **Editorial Dual-Theme UI, Personalization & Privacy Mode:** Warm Alabaster (light) and Warm Obsidian (dark) themes, 5 Gullak finishes, 5 WCAG-checked accent themes, a device-local **Personalization** drawer, consistent **Privacy Mode** (`₹•••••` masking with explicit per-answer Reveal/Hide controls and suppressed TTS autoplay), WAI-ARIA APG keyboard listbox navigation, `prefers-reduced-motion` support, and Indic numeral normalization (`०-९`, `০-৯`, `౪-౯`, etc.).
 
 ---
 
@@ -121,25 +121,27 @@ sarvam-hack/
 │   ├── receipt_engine.py      # Binary/PDF validation, anti-zip-bomb reader, GST reconciliation
 │   ├── run_prod.py            # Single-worker uvicorn production entrypoint (PORT/HOST aware)
 │   ├── requirements.txt       # Pinned tested Python runtime dependencies
-│   └── tests/                 # 51 isolated offline unit/API/security tests + opt-in live smoke test
+│   └── tests/                 # 52 isolated offline unit/API/security tests + opt-in live smoke test
 ├── frontend/
 │   ├── public/
-│   │   ├── init-theme.js      # CSP-safe pre-hydration theme & language initializer
+│   │   ├── init-theme.js      # CSP-safe pre-hydration theme, accent & language initializer
 │   │   └── demo/              # Bundled 16 kHz WAV judge demo voice clip
 │   ├── src/
 │   │   ├── App.tsx            # Root shell, monotonic dashboard state, footer privacy notice
-│   │   ├── components/        # TopBar, HeroStage, GullakWidget, ImpulseOracle, ReceiptScanner,
-│   │   │                      # BentoInsights, VoiceWaveCanvas, PipelineDisclosure, SpotlightCard
-│   │   ├── lib/               # api.ts, i18n.ts (11 locales), errorMessages.ts (39 codes),
-│   │   │                      # languages.ts, audio.ts, audioPlayer.ts, demoAssets.ts, session.ts
-│   │   └── styles/tokens.css  # Warm Alabaster / Warm Obsidian dual-theme tokens
-│   ├── tests/                 # 12 Node native tests (11-locale coverage, script purity, API, a11y)
+│   │   ├── components/        # TopBar, HeroStage, GullakShowcase, Gullak3DCanvas (lazy R3F),
+│   │   │                      # PersonalizationPanel, ImpulseOracle, ReceiptScanner,
+│   │   │                      # BentoInsights, VoiceWaveCanvas, PipelineDisclosure
+│   │   ├── lib/               # api.ts, i18n.ts + i18nPhase10.ts (11 locales), errorMessages.ts (39 codes),
+│   │   │                      # affordability.ts, preferences.ts, languages.ts, audio.ts, audioPlayer.ts,
+│   │   │                      # demoAssets.ts, session.ts
+│   │   └── styles/tokens.css  # Warm Alabaster / Warm Obsidian dual-theme + 5-accent tokens
+│   ├── tests/                 # 15 Node native tests (11-locale coverage, privacy, math, API, a11y)
 │   ├── package.json
-│   └── vite.config.ts         # Dev /api proxy + manual vendor chunk splitting
+│   └── vite.config.ts         # Dev /api proxy + manual vendor chunk splitting (lazy vendor-3d)
 ├── scripts/
 │   ├── check_all.py           # One-command offline backend + frontend verification runner
 │   └── generate_demo_voice.py # Optional developer helper to regenerate sample WAV via Bulbul
-├── docs/screenshots/          # Genuine UI screenshots (dark, light, Telugu)
+├── docs/screenshots/          # Genuine UI screenshots (dark, light, Telugu, mobile Hindi, brass, simulator)
 ├── Dockerfile                 # Multi-stage Node 22 + Python 3.12 non-root single-URL container
 ├── .dockerignore
 ├── .env.example
@@ -150,7 +152,7 @@ sarvam-hack/
 
 ## Supported Languages (11 Total)
 
-All 184 UI copy keys, 8 expense categories, 39 error codes, and 13 pipeline trace descriptors are localized across all 11 languages with automated mixed-script checks and on-demand Noto Sans script font loading.
+All 228 UI copy keys, 8 expense categories, 39 error codes, and 13 pipeline trace descriptors are localized across all 11 languages with automated mixed-script checks and on-demand Noto Sans script font loading.
 
 | Language | Native Script | Code | Bulbul v4-flash Speaker | Example Voice / Text Input |
 |---|---|---|---|---|
@@ -184,14 +186,22 @@ All 184 UI copy keys, 8 expense categories, 39 error codes, and 13 pipeline trac
 
 ## Screenshots
 
-### Warm Obsidian (Dark Mode) — Hero, Command Bar, Gullak, Impulse Oracle & Receipt Scanner
+### Warm Obsidian (Dark Mode) — Hero, Command Dock & Sculpted 3D Terracotta Gullak
 ![HisabVoice Dark Mode](docs/screenshots/hero-dark.png)
 
 ### Warm Alabaster (Light Mode)
 ![HisabVoice Light Mode](docs/screenshots/hero-light.png)
 
-### Vernacular Script Rendering (Telugu `te-IN`)
+### Affordability Simulator & Tactile Paper Receipt Scanner (Light Mode)
+![Affordability Simulator and Receipt Scanner](docs/screenshots/simulator-receipt.png)
+
+### Vernacular Experience (Telugu `te-IN`) & Personalization (Brushed Brass + Ocean Blue)
 ![HisabVoice Telugu UI](docs/screenshots/vernacular-telugu.png)
+
+![HisabVoice Brushed Brass and Ocean Blue Personalization](docs/screenshots/personalized-brass.png)
+
+### Mobile-First Hindi Experience (`390×844`)
+<img src="docs/screenshots/mobile-hindi.png" alt="HisabVoice Mobile Hindi Experience" width="360" />
 
 ---
 
@@ -307,7 +317,7 @@ All automated tests run **100% offline** using temporary SQLite databases and mo
 |---|---|
 | `.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v` | **52 backend tests**: monthly/IST/leap-year accounting, paise precision, CRUD & pagination, Sarvam retries/timeouts/fallbacks, judge demo isolation, 15+ receipt validation & reconciliation cases, neuro-symbolic Q&A & 5-way Prism routing, signed cookies, IDOR, CSRF, trusted-proxy XFF spoofing defense, rate limits, and single-URL serving. |
 | `npm --prefix frontend run typecheck` | Strict TypeScript check (`strict`, `noUnusedLocals`, `noUnusedParameters`). |
-| `npm --prefix frontend test` | **12 frontend tests**: 11-language 100% key/category/error coverage, zero mixed Indic scripts, zero unused `UI_COPY` keys, INR & date formatting, API error/Retry-After/timeout handling, single-speaker audio coordination, synthetic receipt math, and WCAG/security invariants. |
+| `npm --prefix frontend test` | **15 frontend tests**: 11-language 100% key/category/error coverage (`228` keys × `11` locales), zero mixed Indic scripts, zero unused `UI_COPY` keys, INR & date formatting, API error/Retry-After/timeout handling, single-speaker audio coordination, reconciled synthetic receipt preview math, Privacy Mode shielding & masking contracts, local Affordability Simulator math, and WCAG/security/WebGL-fallback invariants. |
 | `npm --prefix frontend run build` | Fresh `tsc -b && vite build` production bundle check. |
 | `npm --prefix frontend run check` | Runs `typecheck`, `test`, and `build` sequentially. |
 

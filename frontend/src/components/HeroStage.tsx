@@ -7,16 +7,21 @@ import {
   useSpring,
 } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowUp,
   ArrowUpRight,
   Check,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   Headphones,
   Languages,
   Loader2,
+  MessageSquareText,
   Pencil,
   Play,
+  Receipt,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -54,6 +59,7 @@ import {
   getCategoryColor,
   parseLocalizedNumber,
 } from "../lib/languages";
+import { maskCurrencyInText, maskMoney, type GullakFinish } from "../lib/preferences";
 import type { ResolvedTheme } from "../lib/theme";
 import type {
   DashboardData,
@@ -68,9 +74,9 @@ import type {
   VoiceLogResponse,
 } from "../lib/types";
 import { AnimatedINR } from "./AnimatedNumber";
-import { GullakWidget } from "./GullakWidget";
+import type { GullakReactionKind } from "./Gullak3DCanvas";
+import { GullakShowcase } from "./GullakShowcase";
 import { PipelineDisclosure } from "./PipelineDisclosure";
-import { SpotlightCard } from "./SpotlightCard";
 import { VoiceWaveCanvas } from "./VoiceWaveCanvas";
 
 export type CommandStage = "idle" | "listening" | "processing" | "saved" | "speaking";
@@ -79,17 +85,23 @@ interface HeroStageProps {
   dashboard: DashboardData;
   language: LanguageCode;
   theme: ResolvedTheme;
+  gullakFinish: GullakFinish;
+  displayName: string;
+  privacyMode: boolean;
+  reducedAnimation: boolean;
   loading: boolean;
   dataRevision: number;
   resetKey?: number;
-  externalCoinKey?: number;
-  onLogged: (dashboard: DashboardData) => void;
+  externalGullakReaction?: { key: number; kind: GullakReactionKind };
+  onLogged: (dashboard: DashboardData, kind: GullakReactionKind) => void;
   onUpdateBudget: (nextBudget: number) => Promise<void>;
+  onOpenPersonalize: (trigger: HTMLButtonElement | null) => void;
+  onTriggerSampleReceipt: () => void;
   onStageChange?: (stage: CommandStage) => void;
   onStreakLand?: () => void;
 }
 
-const CRITICALLY_DAMPED = { type: "spring" as const, bounce: 0, duration: 0.32 };
+const CRITICALLY_DAMPED = { type: "spring" as const, bounce: 0, duration: 0.3 };
 const PRESS_SPRING = { type: "spring" as const, stiffness: 520, damping: 32, mass: 0.7 };
 const EASE_OUT_STRONG = [0.23, 1, 0.32, 1] as const;
 const TRANSIENT_DISMISS_MS = 12000;
@@ -97,7 +109,6 @@ const MAX_RECORD_SEC = 28;
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 const ALLOWED_AUDIO_EXT_RE = /\.(wav|mp3|mpeg|webm|ogg|opus|m4a|mp4|aac|flac)$/i;
 
-// 5 fluid bars inside the Living Waveform Pill — non-uniform organic breathing specs
 const PILL_BARS = [
   { rest: 0.4, idleDur: "2.35s", idleDelay: "0s", procDelay: "0ms" },
   { rest: 0.72, idleDur: "1.95s", idleDelay: "0.26s", procDelay: "90ms" },
@@ -152,12 +163,18 @@ export function HeroStage({
   dashboard,
   language,
   theme,
+  gullakFinish,
+  displayName,
+  privacyMode,
+  reducedAnimation,
   loading,
   dataRevision,
   resetKey = 0,
-  externalCoinKey = 0,
+  externalGullakReaction,
   onLogged,
   onUpdateBudget,
+  onOpenPersonalize,
+  onTriggerSampleReceipt,
   onStageChange,
   onStreakLand,
 }: HeroStageProps) {
@@ -165,7 +182,8 @@ export function HeroStage({
   const [commandText, setCommandText] = useState("");
   const [elapsedSec, setElapsedSec] = useState(0);
   const [speechLangMode, setSpeechLangMode] = useState<"auto" | "manual">("auto");
-  // Transient confirmation strip: ONLY shown right after logging a new expense (auto-dismisses after 12s)
+  const [askQuestionsOpen, setAskQuestionsOpen] = useState(false);
+
   const [transientLog, setTransientLog] = useState<VoiceLogExpenseResponse | null>(null);
   const [sampleClipUrl, setSampleClipUrl] = useState<string | null>(null);
   const [playingSampleClip, setPlayingSampleClip] = useState(false);
@@ -173,9 +191,14 @@ export function HeroStage({
   const [answerRevision, setAnswerRevision] = useState<number>(dataRevision);
   const [undoingCorrection, setUndoingCorrection] = useState(false);
   const [showEnglishAnswer, setShowEnglishAnswer] = useState(false);
+  const [revealPrivateAnswer, setRevealPrivateAnswer] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [retryingAudio, setRetryingAudio] = useState(false);
   const [saveFlyTrigger, setSaveFlyTrigger] = useState(0);
+  const [localReaction, setLocalReaction] = useState<{
+    key: number;
+    kind: GullakReactionKind;
+  }>({ key: 0, kind: "none" });
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
   // Budget inline edit state
@@ -185,7 +208,7 @@ export function HeroStage({
   const editBudgetBtnRef = useRef<HTMLButtonElement | null>(null);
   const commandInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Transient logged expense inline edit state (preserves draft values on failure)
+  // Transient logged expense inline edit state
   const [isEditingExpense, setIsEditingExpense] = useState(false);
   const [editMerchant, setEditMerchant] = useState("");
   const [editAmount, setEditAmount] = useState("");
@@ -194,18 +217,16 @@ export function HeroStage({
   const [savingEdit, setSavingEdit] = useState(false);
   const [removing, setRemoving] = useState(false);
 
-  const prefersReduced = Boolean(useReducedMotion());
+  const prefersReduced = Boolean(useReducedMotion()) || reducedAnimation;
 
-  // Live 60fps audio level shared with VoiceWaveCanvas (zero React re-renders)
   const audioLevelRef = useRef<number>(0);
 
-  // Subtle magnetic spring pull for the Living Waveform Pill trigger
+  // Subtle magnetic pull ONLY on the voice trigger button
   const magXRaw = useMotionValue(0);
   const magYRaw = useMotionValue(0);
   const magX = useSpring(magXRaw, { stiffness: 320, damping: 24, mass: 0.5 });
   const magY = useSpring(magYRaw, { stiffness: 320, damping: 24, mass: 0.5 });
 
-  // Direct DOM refs for the 5 Living Waveform Pill bars
   const pillBarRefs = useRef<(HTMLSpanElement | null)[]>([]);
 
   // Mic refs
@@ -257,7 +278,6 @@ export function HeroStage({
     };
   }, []);
 
-  // Clear transient UI state cleanly when isolated demo session resets
   useEffect(() => {
     if (resetKey === 0) return;
     stopPlayback(true);
@@ -267,17 +287,27 @@ export function HeroStage({
     setCommandText("");
     setIsEditingExpense(false);
     setEditingBudget(false);
+    setAskQuestionsOpen(false);
     setStage("idle");
   }, [resetKey]);
 
-  // Stop prior-language audio cleanly whenever the user switches UI language
   useEffect(() => {
     stopPlayback(true);
     stopSampleClipPlayback(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language]);
 
-  // Auto-dismiss transient "Last logged" confirmation strip after ~12s (paused while editing)
+  useEffect(() => {
+    setRevealPrivateAnswer(false);
+    if (privacyMode) {
+      setLiveAnnouncement("");
+      if (stage === "speaking") {
+        stopPlayback(true);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [privacyMode]);
+
   useEffect(() => {
     if (!transientLog || isEditingExpense) return;
     const id = window.setTimeout(() => {
@@ -287,44 +317,51 @@ export function HeroStage({
     return () => window.clearTimeout(id);
   }, [transientLog, isEditingExpense]);
 
-  // Canonical IST active-month metrics computed by backend
+  // Canonical IST active-month metrics
   const daysRemaining = Math.max(1, dashboard.period?.days_remaining ?? 1);
   const dailySafeSpend = Math.round(dashboard.daily_safe_allowance);
   const resetDay = dashboard.period?.reset_day ?? 1;
   const resetMonthIdx = Math.max(0, Math.min(11, (dashboard.period?.reset_month ?? 1) - 1));
   const resetLabel = copy.resetsOn(resetDay, resetMonthIdx);
+  const currentMonthIdx = Math.max(0, Math.min(11, (dashboard.period?.month ?? 1) - 1));
+  const currentMonthFull = copy.monthsFull[currentMonthIdx] ?? "";
+  const currentYear = dashboard.period?.year ?? new Date().getFullYear();
   const avgSpend = dashboard.avg_transaction_amount;
   const spentScale = Math.min(1, Math.max(0, dashboard.spent_percent / 100));
 
   const healthMeta = {
     on_track: {
-      dot: "bg-[var(--accent-sage)]",
+      tone: "text-[var(--accent-sage)]",
       bar: "bg-[var(--accent-sage)]",
       label: copy.onTrack,
+      Icon: CheckCircle2,
     },
     watch_pace: {
-      dot: "bg-[var(--accent-ochre)]",
+      tone: "text-[var(--accent-ochre-text)]",
       bar: "bg-[var(--accent-ochre)]",
       label: copy.watchPace,
+      Icon: Clock,
     },
     low_headroom: {
-      dot: "bg-[var(--accent-terracotta)]",
+      tone: "text-[var(--accent-terracotta-text)]",
       bar: "bg-[var(--accent-terracotta)]",
       label: copy.lowHeadroom,
+      Icon: AlertTriangle,
     },
     exhausted: {
-      dot: "bg-[var(--accent-terracotta)]",
+      tone: "text-[var(--accent-terracotta-text)]",
       bar: "bg-[var(--accent-terracotta)]",
       label: copy.budgetExhausted,
+      Icon: ShieldAlert,
     },
     over_budget: {
-      dot: "bg-[var(--accent-terracotta)]",
+      tone: "text-[var(--accent-terracotta-text)]",
       bar: "bg-[var(--accent-terracotta)]",
       label: copy.overBudget,
+      Icon: ShieldAlert,
     },
   }[dashboard.budget_status ?? "on_track"];
 
-  // Drive 5 Living Waveform Pill bars + background VoiceWaveCanvas from live AnalyserNode at 60fps
   function drivePillBarsFromAnalyser(
     analyser: AnalyserNode,
     freqData: Uint8Array<ArrayBuffer>
@@ -365,7 +402,7 @@ export function HeroStage({
       setEditingBudget(false);
       requestAnimationFrame(() => editBudgetBtnRef.current?.focus());
     } catch {
-      // Preserve user's unsaved budget input on failure
+      // Preserve unsaved draft on failure
     } finally {
       setSavingBudget(false);
     }
@@ -517,7 +554,7 @@ export function HeroStage({
         setAutoplayBlocked(false);
         return;
       } catch {
-        // Re-create audio element below
+        // Re-create audio below
       }
     }
     await playAnswerAudio(answerCard.audio_base64, answerCard.mime_type || "audio/wav");
@@ -562,11 +599,16 @@ export function HeroStage({
         date: orig.date,
         notes: orig.notes,
       });
-      onLogged(res.dashboard);
+      onLogged(res.dashboard, "restore");
       setAnswerCard(null);
-      toast.success(`${copy.entryRestored}: ${orig.merchant} · ${formatINR(orig.amount)}`, {
-        id: toastId,
-      });
+      toast.success(
+        privacyMode
+          ? copy.entryRestored
+          : `${copy.entryRestored}: ${orig.merchant} · ${formatINR(orig.amount)}`,
+        {
+          id: toastId,
+        }
+      );
     } catch (err) {
       toast.error(formatClientError(err, language), { id: toastId });
     } finally {
@@ -576,19 +618,23 @@ export function HeroStage({
 
   async function handleVoiceResult(result: VoiceLogResponse, toastId: string | number) {
     if (result.intent === "LOG_EXPENSE") {
-      // "Your voice becomes the hisab": launch sage-gold comet arc + update balance & ledger
       setTransientLog(result);
       setIsEditingExpense(false);
       setSaveFlyTrigger((n) => n + 1);
-      onLogged(result.dashboard);
+      setLocalReaction((r) => ({ key: r.key + 1, kind: "expense" }));
+      onLogged(result.dashboard, "expense");
       triggerSavedFlash();
 
       const localizedCat =
         copy.categories[result.expense.category] ?? result.expense.category;
-      const savedMsg = `${copy.savedStatus}: ${formatINR(result.expense.amount)} · ${result.expense.merchant}`;
+      const savedMsg = privacyMode
+        ? copy.privacyExpenseSaved
+        : `${copy.savedStatus}: ${formatINR(result.expense.amount)} · ${result.expense.merchant}`;
       setLiveAnnouncement(savedMsg);
       toast.success(
-        `${formatINR(result.expense.amount)} · ${result.expense.merchant}`,
+        privacyMode
+          ? copy.privacyExpenseSaved
+          : `${formatINR(result.expense.amount)} · ${result.expense.merchant}`,
         {
           id: toastId,
           description: localizedCat,
@@ -598,6 +644,7 @@ export function HeroStage({
     }
 
     setShowEnglishAnswer(false);
+    setRevealPrivateAnswer(false);
     setAutoplayBlocked(false);
     setAnswerCard(result);
     setAnswerRevision(
@@ -605,7 +652,10 @@ export function HeroStage({
     );
 
     if (result.intent === "CORRECT_LAST_EXPENSE") {
-      onLogged(result.dashboard);
+      const delta = result.expense.amount - result.original_expense.amount;
+      const rKind: GullakReactionKind = delta < 0 ? "restore" : "expense";
+      setLocalReaction((r) => ({ key: r.key + 1, kind: rKind }));
+      onLogged(result.dashboard, rKind);
       triggerSavedFlash();
       if (transientLog && transientLog.expense.id === result.expense.id) {
         setTransientLog({ ...transientLog, expense: result.expense, dashboard: result.dashboard });
@@ -613,9 +663,13 @@ export function HeroStage({
     }
 
     const hasAudio = Boolean(result.audio_base64 && result.audio_available !== false);
-    setLiveAnnouncement(result.answer_text);
+    setLiveAnnouncement(privacyMode ? copy.privacyHiddenNote : result.answer_text);
     toast.success(
-      result.intent === "CORRECT_LAST_EXPENSE"
+      privacyMode
+        ? result.intent === "CORRECT_LAST_EXPENSE"
+          ? copy.privacyExpenseUpdated
+          : copy.privacyHiddenNote
+        : result.intent === "CORRECT_LAST_EXPENSE"
         ? `${copy.expenseCorrectedTitle}: ${result.expense.merchant} · ${formatINR(result.expense.amount)}`
         : result.answer_text.slice(0, 72),
       {
@@ -623,7 +677,7 @@ export function HeroStage({
         description: hasAudio ? activeLang.native : copy.textOnlyFallback,
       }
     );
-    if (hasAudio && result.audio_base64) {
+    if (hasAudio && result.audio_base64 && !privacyMode) {
       await playAnswerAudio(result.audio_base64, result.mime_type || "audio/wav");
     } else {
       setStage("idle");
@@ -674,7 +728,6 @@ export function HeroStage({
       const clipUrl = URL.createObjectURL(blob);
       sampleClipUrlRef.current = clipUrl;
       setSampleClipUrl(clipUrl);
-      // Play the original clip for the judge while routing the exact WAV through Saaras -> Prism -> 105B
       playSampleClipUrl(clipUrl);
       await processAudioBlob(blob, filename, { keepSampleClip: true });
     } catch (err) {
@@ -743,7 +796,7 @@ export function HeroStage({
     setLiveAnnouncement(copy.processingStatus);
 
     const toastId = toast.loading(copy.processingStatus, {
-      description: displayLabel ?? cleaned,
+      description: privacyMode ? activeLang.native : (displayLabel ?? cleaned),
     });
 
     try {
@@ -797,7 +850,6 @@ export function HeroStage({
         analyser.fftSize = 128;
         analyser.smoothingTimeConstant = 0.68;
         source.connect(analyser);
-
         const freqData = new Uint8Array(analyser.frequencyBinCount);
         const tick = () => {
           if (!prefersReduced) {
@@ -908,8 +960,8 @@ export function HeroStage({
     const rect = e.currentTarget.getBoundingClientRect();
     const dx = e.clientX - (rect.left + rect.width / 2);
     const dy = e.clientY - (rect.top + rect.height / 2);
-    magXRaw.set(Math.max(-4.5, Math.min(4.5, dx * 0.24)));
-    magYRaw.set(Math.max(-4.5, Math.min(4.5, dy * 0.24)));
+    magXRaw.set(Math.max(-4, Math.min(4, dx * 0.2)));
+    magYRaw.set(Math.max(-4, Math.min(4, dy * 0.2)));
   }
 
   function handleMagneticLeave() {
@@ -976,10 +1028,15 @@ export function HeroStage({
           : null
       );
       setIsEditingExpense(false);
-      onLogged(updated.dashboard);
+      onLogged(
+        updated.dashboard,
+        updated.expense.amount < transientExpense.amount ? "restore" : "expense"
+      );
       triggerSavedFlash();
       toast.success(
-        `${formatINR(updated.expense.amount)} · ${updated.expense.merchant}`,
+        privacyMode
+          ? copy.privacyExpenseUpdated
+          : `${formatINR(updated.expense.amount)} · ${updated.expense.merchant}`,
         { id: toastId }
       );
     } catch (err) {
@@ -997,9 +1054,13 @@ export function HeroStage({
       const updatedDashboard = await deleteExpenseById(transientExpense.id);
       setTransientLog(null);
       setIsEditingExpense(false);
-      onLogged(updatedDashboard);
+      setLocalReaction((r) => ({ key: r.key + 1, kind: "restore" }));
+      onLogged(updatedDashboard, "restore");
       setStage("idle");
-      toast.success(`${transientExpense.merchant}`, { id: toastId });
+      toast.success(
+        privacyMode ? copy.privacyExpenseUpdated : `${transientExpense.merchant}`,
+        { id: toastId }
+      );
     } catch (err) {
       toast.error(formatClientError(err, language), { id: toastId });
     } finally {
@@ -1017,303 +1078,315 @@ export function HeroStage({
   const formattedBalanceLen = formatINR(dashboard.remaining_budget).length;
   const balanceSizeClass =
     formattedBalanceLen >= 13
-      ? "text-[clamp(1.9rem,8vw,3.1rem)]"
+      ? "text-[clamp(1.95rem,7.8vw,3.2rem)]"
       : formattedBalanceLen >= 10
-      ? "text-[clamp(2.2rem,9.5vw,3.75rem)]"
-      : "text-[clamp(2.65rem,11.5vw,4.35rem)]";
+      ? "text-[clamp(2.3rem,9.2vw,3.9rem)]"
+      : "text-[clamp(2.75rem,11vw,4.55rem)]";
   const balanceToneClass =
-    dashboard.remaining_budget < 0
+    dashboard.remaining_budget < 0 && !privacyMode
       ? "text-[var(--accent-terracotta-text)]"
       : "text-[var(--text-primary)]";
 
   const pillSurfaceClass = isListening
-    ? "bg-[var(--accent-sage)] text-[#FAF7F2] shadow-[0_0_24px_-4px_var(--accent-sage)]"
+    ? "bg-[var(--accent-sage)] text-[#FAF7F2]"
     : isSpeaking
-    ? "bg-[var(--accent-ochre)] text-[#1A1816] shadow-[0_0_26px_-4px_var(--accent-ochre)]"
+    ? "bg-[var(--accent-ochre)] text-[#1A1816]"
     : isBusy
-    ? "bg-[var(--accent-slate)] text-[#FAF7F2] shadow-[0_0_20px_-6px_var(--accent-slate)]"
+    ? "bg-[var(--accent-slate)] text-[#FAF7F2]"
     : isSaved
-    ? "bg-[var(--accent-sage)] text-[#FAF7F2] shadow-[0_0_22px_-4px_var(--accent-sage)]"
-    : "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] hover:bg-[var(--btn-primary-bg-hover)] hover:shadow-[0_0_24px_-4px_var(--accent-sage-border)]";
+    ? "bg-[var(--accent-sage)] text-[#FAF7F2]"
+    : "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] hover:bg-[var(--btn-primary-bg-hover)]";
+
+  const combinedReactionKey =
+    localReaction.key + (externalGullakReaction?.key ?? 0);
+  const combinedReactionKind: GullakReactionKind =
+    (externalGullakReaction?.key ?? 0) > localReaction.key
+      ? externalGullakReaction?.kind ?? "none"
+      : localReaction.kind;
 
   return (
     <section
+      id="overview"
       aria-label={copy.remainingBudgetHeading}
-      className="relative pt-6 pb-2 sm:pt-9"
+      className="relative pt-3.5 pb-1 sm:pt-7 sm:pb-2"
     >
-      {/* Persistent polite screen-reader announcement region (mounted empty, updated dynamically) */}
+      {/* Persistent polite screen-reader live region */}
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {liveAnnouncement}
       </div>
 
-      {/* Connected Signature Motion: Faint Ambient Acoustic Waves + Fly-to-Ledger Comet */}
+      {/* Faint Acoustic Background Waves (Active during voice / save comet only) */}
       <VoiceWaveCanvas
         stage={stage}
         theme={theme}
         audioLevelRef={audioLevelRef}
         saveFlyTrigger={saveFlyTrigger}
+        reducedMotion={reducedAnimation}
         onStreakLand={onStreakLand}
       />
 
-      {/* Open 2-Column Editorial Hero — Strictly Top-Aligned Columns (items-start) */}
-      <div className="relative z-10 grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
-        {/* Left (5 cols): Monumental Editorial Remaining Balance & Daily Allowance — Lead (0ms) */}
+      {/* Signature 3-Object Hero Grid — Natural DOM Order matches Mobile & Desktop */}
+      <div className="relative z-10 grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-8">
+        {/* LEFT (7 cols): Object 1 (Available Money) + Object 3 (Voice-First Command Interface) */}
         <motion.div
           initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.36, delay: 0, ease: EASE_OUT_STRONG }}
-          className={`flex flex-col transition-opacity duration-300 lg:col-span-5 ${
-            isListening ? "opacity-55" : "opacity-100"
-          }`}
+          transition={{ duration: 0.34, delay: 0, ease: EASE_OUT_STRONG }}
+          className="flex flex-col justify-between gap-5 sm:gap-6 lg:col-span-7 lg:gap-7"
         >
-          <div className="flex min-h-[28px] flex-wrap items-center gap-2.5">
-            <h1 className="text-[15px] font-medium tracking-[-0.01em] text-[var(--text-secondary)]">
-              {copy.remainingBudgetHeading}
-            </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
-              <span className={`h-1.5 w-1.5 rounded-full ${healthMeta.dot}`} />
-              {healthMeta.label}
-            </span>
-          </div>
-
-          <div className="mt-2.5 min-h-[58px] min-w-0 sm:min-h-[76px]">
-            {loading ? (
-              <div className="h-14 w-full max-w-[224px] rounded-2xl bg-[var(--bg-subtle)] motion-safe:animate-pulse" />
-            ) : (
-              <AnimatedINR
-                value={dashboard.remaining_budget}
-                className={`font-editorial block break-words font-medium leading-[1.04] tracking-[-0.03em] ${balanceSizeClass} ${balanceToneClass}`}
-              />
-            )}
-          </div>
-
-          {/* Fully Localized Actionable Daily Safe-to-Spend Pace */}
-          <p className="tabular-nums-strict mt-2.5 text-[14.5px] leading-[1.55] text-[var(--text-secondary)]">
-            {loading ? (
-              <span className="inline-block h-4 w-full max-w-[220px] rounded bg-[var(--bg-subtle)] motion-safe:animate-pulse" />
-            ) : dashboard.remaining_budget > 0 ? (
-              daysRemaining === 1 ? (
-                copy.dailyAllowanceToday(formatINR(dailySafeSpend))
-              ) : (
-                copy.dailyAllowance(formatINR(dailySafeSpend), daysRemaining)
-              )
-            ) : dashboard.budget_status === "exhausted" ? (
-              <span className="font-medium text-[var(--accent-terracotta-text)]">
-                {copy.budgetExhaustedPace}
-              </span>
-            ) : (
-              <span className="font-medium text-[var(--accent-terracotta-text)]">
-                {copy.overBudgetBy(formatINR(Math.abs(dashboard.remaining_budget)))}
-              </span>
-            )}
-          </p>
-
-          {/* Sleek Hairline Budget Progress Track */}
-          <div className="mt-5">
-            <div className="flex items-center justify-between text-[12.5px] text-[var(--text-tertiary)]">
-              <span className="tabular-nums-strict">
-                {copy.totalSpent}:{" "}
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {formatINR(dashboard.total_spent)}
+          {/* OBJECT 1 — Dominant Available Money Financial Overview */}
+          <div className={`transition-opacity duration-250 ${isListening ? "opacity-55" : "opacity-100"}`}>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h1 className="text-[15px] font-medium tracking-[-0.01em] text-[var(--text-secondary)]">
+                  {displayName.trim()
+                    ? `${copy.greetingWithName(displayName.trim())} · ${copy.remainingBudgetHeading}`
+                    : copy.remainingBudgetHeading}
+                </h1>
+                <span className="text-[var(--border-strong)]" aria-hidden="true">
+                  ·
                 </span>
-              </span>
-              <span className="tabular-nums-strict font-mono text-[12px] text-[var(--text-secondary)]">
-                {copy.usedSuffix(dashboard.spent_percent)}
-              </span>
-            </div>
-            <div className="mt-2 h-[5px] w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-              <motion.div
-                initial={false}
-                animate={{ scaleX: spentScale }}
-                transition={{ duration: 0.45, ease: EASE_OUT_STRONG }}
-                style={{ transformOrigin: "left" }}
-                className={`h-full w-full rounded-full ${healthMeta.bar}`}
-              />
-            </div>
-          </div>
-
-          {/* Clean Hairline-Separated Metric Duo + Inline Budget Edit */}
-          <div className="mt-5 flex flex-wrap items-start gap-x-7 gap-y-4 border-t border-[var(--border-hairline)] pt-4">
-            <div>
-              <div className="text-[12px] font-medium text-[var(--text-tertiary)]">
-                {copy.monthlyBudget}
-              </div>
-              {editingBudget ? (
-                <form
-                  onSubmit={handleSaveBudget}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      setEditingBudget(false);
-                      requestAnimationFrame(() => editBudgetBtnRef.current?.focus());
-                    }
-                  }}
-                  className="mt-1.5 flex items-center gap-1.5"
+                <span
+                  className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${healthMeta.tone}`}
                 >
-                  <label htmlFor="hero-budget-input" className="sr-only">
-                    {copy.monthlyBudget}
-                  </label>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-[13px] text-[var(--text-tertiary)]">
-                      ₹
-                    </span>
-                    <input
-                      id="hero-budget-input"
-                      type="text"
-                      inputMode="decimal"
-                      value={draftBudget}
-                      onChange={(e) => setDraftBudget(e.target.value)}
-                      className="tabular-nums-strict h-9 w-28 rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-surface)] pl-6 pr-2.5 font-mono text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-sage)] sm:text-[13px]"
-                      autoFocus
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={savingBudget}
-                    aria-label={copy.save}
-                    className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] disabled:opacity-50"
-                  >
-                    <Check className="h-4 w-4" strokeWidth={2.2} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingBudget(false);
-                      requestAnimationFrame(() => editBudgetBtnRef.current?.focus());
-                    }}
-                    aria-label={copy.cancel}
-                    className="pressable flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  >
-                    <X className="h-4 w-4" strokeWidth={2} />
-                  </button>
-                </form>
-              ) : (
-                <div className="mt-1 flex items-center gap-2">
-                  <AnimatedINR
-                    value={dashboard.monthly_budget}
-                    className="font-mono text-[17px] font-semibold text-[var(--text-primary)]"
-                  />
-                  <button
-                    ref={editBudgetBtnRef}
-                    type="button"
-                    onClick={() => setEditingBudget(true)}
-                    aria-label={copy.editBudget}
-                    className="chip-lift pressable inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                  >
-                    <Pencil className="h-3 w-3" strokeWidth={1.85} />
-                    <span>{copy.editBudget}</span>
-                  </button>
-                </div>
-              )}
-              <div className="mt-1 text-[12px] text-[var(--text-tertiary)]">{resetLabel}</div>
-            </div>
-
-            <div className="border-l border-[var(--border-hairline)] pl-7">
-              <div className="text-[12px] font-medium text-[var(--text-tertiary)]">
-                {copy.loggedEntries}
-              </div>
-              <div className="tabular-nums-strict mt-1 font-mono text-[17px] font-semibold text-[var(--text-primary)]">
-                {dashboard.transaction_count}
-              </div>
-              <div className="tabular-nums-strict mt-1 text-[12px] text-[var(--text-tertiary)]">
-                {copy.avgPerTxn(formatINR(Math.round(avgSpend)))}
-              </div>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Right (7 cols): Flowing Perimeter Command Bar + Living Waveform Pill (60ms) */}
-        <motion.div
-          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.34,
-            delay: prefersReduced ? 0 : 0.06,
-            ease: EASE_OUT_STRONG,
-          }}
-          className="flex flex-col lg:col-span-7"
-        >
-          {/* Top Row Flush-Aligned with Left Column Heading + Speech Auto-Detect Toggle */}
-          <div className="mb-3 flex min-h-[28px] flex-wrap items-center justify-between gap-2">
-            <p className="text-[15px] font-medium tracking-[-0.01em] text-[var(--text-secondary)]">
-              {copy.voiceSubtitle}
-            </p>
-            <div className="flex min-h-[26px] items-center gap-2">
-              <button
-                type="button"
-                disabled={isListening || isBusy}
-                onClick={() =>
-                  setSpeechLangMode((m) => (m === "auto" ? "manual" : "auto"))
-                }
-                aria-pressed={speechLangMode === "auto"}
-                className="chip-lift pressable inline-flex h-[26px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-45"
-              >
-                <Languages className="h-3 w-3 shrink-0 text-[var(--accent-sage)]" strokeWidth={2} />
-                <span>
-                  {speechLangMode === "auto"
-                    ? copy.speechAutoDetect
-                    : copy.speechLockedTo(activeLang.native)}
+                  <healthMeta.Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  <span>{healthMeta.label}</span>
                 </span>
-              </button>
-              <div role="status" aria-live="polite" className="flex items-center">
-                <AnimatePresence>
-                  {stage !== "idle" && (
-                    <motion.span
-                      key={stage}
-                      initial={{ opacity: 0, scale: 0.94 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.94 }}
-                      transition={{ duration: 0.16 }}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)]"
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          isSpeaking
-                            ? "bg-[var(--accent-ochre)] animate-pulse"
-                            : isListening
-                            ? "bg-[var(--accent-sage)] animate-pulse"
-                            : isBusy
-                            ? "bg-[var(--accent-slate)] animate-pulse"
-                            : "bg-[var(--accent-sage)]"
-                        }`}
-                      />
-                      {isListening
-                        ? copy.listeningStatus
-                        : isBusy
-                        ? copy.processingStatus
-                        : isSpeaking
-                        ? copy.speakingStatus
-                        : copy.savedStatus}
-                    </motion.span>
+              </div>
+
+              <span className="tabular-nums-strict text-[13px] font-medium text-[var(--text-tertiary)]">
+                {currentMonthFull} {currentYear}
+              </span>
+            </div>
+
+            <div className="mt-1.5 min-h-[54px] min-w-0 sm:mt-2 sm:min-h-[78px]">
+              {loading ? (
+                <div className="h-14 w-full max-w-[240px] rounded-2xl bg-[var(--bg-subtle)] motion-safe:animate-pulse sm:h-16" />
+              ) : (
+                <AnimatedINR
+                  value={dashboard.remaining_budget}
+                  masked={privacyMode}
+                  className={`font-editorial block break-words font-medium leading-[1.03] tracking-[-0.032em] ${balanceSizeClass} ${balanceToneClass}`}
+                />
+              )}
+            </div>
+
+            {/* Actionable Safe Daily Pace */}
+            <p className="tabular-nums-strict mt-1.5 text-[14.5px] leading-[1.55] text-[var(--text-secondary)] sm:mt-2 sm:text-[15px]">
+              {loading ? (
+                <span className="inline-block h-4 w-full max-w-[230px] rounded bg-[var(--bg-subtle)] motion-safe:animate-pulse" />
+              ) : dashboard.remaining_budget > 0 ? (
+                daysRemaining === 1 ? (
+                  copy.dailyAllowanceToday(maskMoney(formatINR(dailySafeSpend), privacyMode))
+                ) : (
+                  copy.dailyAllowance(
+                    maskMoney(formatINR(dailySafeSpend), privacyMode),
+                    daysRemaining
+                  )
+                )
+              ) : dashboard.budget_status === "exhausted" ? (
+                <span className="font-medium text-[var(--accent-terracotta-text)]">
+                  {copy.budgetExhaustedPace}
+                </span>
+              ) : (
+                <span className="font-medium text-[var(--accent-terracotta-text)]">
+                  {copy.overBudgetBy(
+                    maskMoney(formatINR(Math.abs(dashboard.remaining_budget)), privacyMode)
                   )}
-                </AnimatePresence>
+                </span>
+              )}
+            </p>
+
+            {/* Clean Budget Progress Bar */}
+            <div className="mt-3 sm:mt-4">
+              <div className="flex items-center justify-between text-[13px] text-[var(--text-tertiary)]">
+                <span className="tabular-nums-strict">
+                  {copy.totalSpent}:{" "}
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {maskMoney(formatINR(dashboard.total_spent), privacyMode)}
+                  </span>
+                </span>
+                <span className="tabular-nums-strict font-mono text-[13px] font-medium text-[var(--text-secondary)]">
+                  {copy.usedSuffix(dashboard.spent_percent)}
+                </span>
+              </div>
+              <div className="mt-2 h-[5px] w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <motion.div
+                  initial={false}
+                  animate={{ scaleX: spentScale }}
+                  transition={{ duration: 0.45, ease: EASE_OUT_STRONG }}
+                  style={{ transformOrigin: "left" }}
+                  className={`h-full w-full rounded-full ${healthMeta.bar}`}
+                />
+              </div>
+            </div>
+
+            {/* Compact Supporting Metrics + Inline Budget Edit */}
+            <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--border-hairline)] pt-3 text-[13.5px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[13px] text-[var(--text-tertiary)]">
+                  {copy.monthlyBudget}:
+                </span>
+                {editingBudget ? (
+                  <form
+                    onSubmit={handleSaveBudget}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setEditingBudget(false);
+                        requestAnimationFrame(() => editBudgetBtnRef.current?.focus());
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <label htmlFor="hero-budget-input" className="sr-only">
+                      {copy.monthlyBudget}
+                    </label>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-[13px] text-[var(--text-tertiary)]">
+                        ₹
+                      </span>
+                      <input
+                        id="hero-budget-input"
+                        type="text"
+                        inputMode="decimal"
+                        value={draftBudget}
+                        onChange={(e) => setDraftBudget(e.target.value)}
+                        className="tabular-nums-strict h-8 w-28 rounded-[9px] border border-[var(--border-input)] bg-[var(--bg-surface)] pl-6 pr-2.5 font-mono text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-brand)] sm:text-[13.5px]"
+                        autoFocus
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingBudget}
+                      aria-label={copy.save}
+                      className="pressable flex h-8 w-8 items-center justify-center rounded-[9px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] disabled:opacity-50"
+                    >
+                      <Check className="h-3.5 w-3.5" strokeWidth={2.3} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingBudget(false);
+                        requestAnimationFrame(() => editBudgetBtnRef.current?.focus());
+                      }}
+                      aria-label={copy.cancel}
+                      className="pressable flex h-8 w-8 items-center justify-center rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={2} />
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <AnimatedINR
+                      value={dashboard.monthly_budget}
+                      masked={privacyMode}
+                      className="font-mono text-[14px] font-semibold text-[var(--text-primary)]"
+                    />
+                    <button
+                      ref={editBudgetBtnRef}
+                      type="button"
+                      onClick={() => setEditingBudget(true)}
+                      aria-label={copy.editBudget}
+                      className="pressable inline-flex min-h-[28px] items-center gap-1 rounded-[7px] px-1.5 text-[13px] font-medium text-[var(--accent-brand-text)] hover:bg-[var(--bg-subtle)] hover:underline hover:underline-offset-4"
+                    >
+                      <Pencil className="h-3 w-3" strokeWidth={1.9} aria-hidden="true" />
+                      <span>{copy.editBudget}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <span className="hidden h-3.5 w-px bg-[var(--border-hairline)] sm:inline-block" aria-hidden="true" />
+
+              <div className="tabular-nums-strict flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[var(--text-tertiary)]">
+                <span>
+                  {copy.loggedEntries}:{" "}
+                  <strong className="font-mono font-semibold text-[var(--text-primary)]">
+                    {dashboard.transaction_count}
+                  </strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{copy.avgPerTxn(maskMoney(formatINR(Math.round(avgSpend)), privacyMode))}</span>
+                <span aria-hidden="true">·</span>
+                <span>{resetLabel}</span>
               </div>
             </div>
           </div>
 
-          {/* 3D Tilt Spotlight + 1.5px Flowing Conic-Gradient Perimeter Light Shell */}
-          <SpotlightCard
-            id="hero-command-bar"
-            theme={theme}
-            tiltMax={1.6}
-            radiusClass="rounded-full"
-            spotlightTone={isSpeaking ? "ochre" : "sage"}
-            showBorderSheen={false}
-          >
-            <div className="command-perimeter-shell" data-stage={stage}>
+          {/* OBJECT 3 — Native Voice-First Command Interface + Intentional 3-Action Demo Rail */}
+          <div className="flex flex-col">
+            <div className="mb-2 flex min-h-[26px] flex-wrap items-center justify-between gap-2">
+              <p className="text-[14px] font-medium text-[var(--text-secondary)]">
+                {copy.voiceSubtitle}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isListening || isBusy}
+                  onClick={() =>
+                    setSpeechLangMode((m) => (m === "auto" ? "manual" : "auto"))
+                  }
+                  aria-pressed={speechLangMode === "auto"}
+                  className="pressable inline-flex min-h-[28px] items-center gap-1.5 rounded-[8px] px-2 py-0.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-45"
+                >
+                  <Languages className="h-3.5 w-3.5 shrink-0 text-[var(--accent-brand)]" strokeWidth={2} />
+                  <span>
+                    {speechLangMode === "auto"
+                      ? copy.speechAutoDetect
+                      : copy.speechLockedTo(activeLang.native)}
+                  </span>
+                </button>
+                <div role="status" aria-live="polite" className="flex items-center">
+                  <AnimatePresence>
+                    {stage !== "idle" && (
+                      <motion.span
+                        key={stage}
+                        initial={{ opacity: 0, scale: 0.94 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.94 }}
+                        transition={{ duration: 0.16 }}
+                        className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-secondary)]"
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            isSpeaking
+                              ? "bg-[var(--accent-ochre)] animate-pulse"
+                              : isListening
+                              ? "bg-[var(--accent-sage)] animate-pulse"
+                              : isBusy
+                              ? "bg-[var(--accent-slate)] animate-pulse"
+                              : "bg-[var(--accent-sage)]"
+                          }`}
+                        />
+                        {isListening
+                          ? copy.listeningStatus
+                          : isBusy
+                          ? copy.processingStatus
+                          : isSpeaking
+                          ? copy.speakingStatus
+                          : copy.savedStatus}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+            </div>
+
+            {/* Calm-at-Rest Precision Command Bar */}
+            <div id="hero-command-bar" className="command-perimeter-shell" data-stage={stage}>
               <form
                 onSubmit={handleCommandFormSubmit}
-                className="relative z-10 flex min-h-[66px] items-center gap-2 rounded-full bg-[var(--bg-surface)] py-2 pr-2.5 pl-5 sm:min-h-[70px] sm:pl-6"
+                className="relative z-10 flex min-h-[62px] items-center gap-2 rounded-full bg-[var(--bg-surface)] py-2 pr-2 pl-5 sm:min-h-[66px] sm:pl-6"
               >
-                {/* Left/Center Content: Text Input OR Live Listening / Speaking / Processing Readout */}
                 <div className="min-w-0 flex-1">
                   {isListening ? (
                     <div className="flex items-center justify-between gap-2 pr-1">
-                      <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent-sage)] animate-pulse" />
                         <span className="truncate text-[14px] font-semibold text-[var(--accent-sage)]">
                           {copy.listeningStatus}
                         </span>
-                        <span className="tabular-nums-strict shrink-0 font-mono text-[12.5px] font-medium text-[var(--text-secondary)] sm:text-[13px]">
+                        <span className="tabular-nums-strict shrink-0 font-mono text-[12.5px] font-medium text-[var(--text-secondary)]">
                           {formattedTime}
                         </span>
                         <span
@@ -1398,18 +1471,18 @@ export function HeroStage({
                       key="command-send"
                       type="submit"
                       aria-label={copy.send}
-                      initial={{ opacity: 0, scale: 0.84, width: 0 }}
-                      animate={{ opacity: 1, scale: 1, width: 42 }}
-                      exit={{ opacity: 0, scale: 0.84, width: 0 }}
-                      transition={{ type: "spring", bounce: 0, duration: 0.22 }}
-                      className="pressable flex h-[42px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--accent-sage)] text-[#FAF7F2] hover:opacity-92"
+                      initial={{ opacity: 0, scale: 0.85, width: 0 }}
+                      animate={{ opacity: 1, scale: 1, width: 40 }}
+                      exit={{ opacity: 0, scale: 0.85, width: 0 }}
+                      transition={{ type: "spring", bounce: 0, duration: 0.2 }}
+                      className="pressable flex h-[40px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--accent-brand)] text-[var(--accent-brand-fg)] hover:opacity-92"
                     >
-                      <ArrowUp className="h-4.5 w-4.5" strokeWidth={2.3} />
+                      <ArrowUp className="h-4 w-4" strokeWidth={2.4} />
                     </motion.button>
                   )}
                 </AnimatePresence>
 
-                {/* Option #2: Living Waveform Pill (5 Fluid Organic Soundbars — No Static Mic Icon) */}
+                {/* Signature Living Waveform Pill Trigger */}
                 <motion.button
                   type="button"
                   disabled={isBusy}
@@ -1417,7 +1490,7 @@ export function HeroStage({
                   onPointerMove={handleMagneticMove}
                   onPointerLeave={handleMagneticLeave}
                   style={{ x: magX, y: magY }}
-                  whileTap={!isBusy ? { scale: 0.94 } : undefined}
+                  whileTap={!isBusy ? { scale: 0.95 } : undefined}
                   transition={PRESS_SPRING}
                   aria-label={
                     isSpeaking
@@ -1433,24 +1506,24 @@ export function HeroStage({
                       ? copy.stopLabel
                       : copy.speakLabel
                   }
-                  className={`wave-pill-trigger relative z-10 flex h-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-[width,background-color,box-shadow,color] duration-250 disabled:cursor-wait ${
-                    isListening || isSpeaking ? "w-[68px]" : "w-[58px]"
+                  className={`wave-pill-trigger relative z-10 flex h-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-[width,background-color,color] duration-200 disabled:cursor-wait ${
+                    isListening || isSpeaking ? "w-[64px]" : "w-[54px]"
                   } ${pillSurfaceClass}`}
                 >
                   {isSaved ? (
                     <motion.span
                       key="pill-saved-check"
-                      initial={{ scale: 0.7, opacity: 0 }}
+                      initial={{ scale: 0.75, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: "spring", bounce: 0.2, duration: 0.3 }}
+                      transition={{ type: "spring", bounce: 0, duration: 0.25 }}
                       className="flex items-center justify-center"
                     >
-                      <Check className="h-5 w-5" strokeWidth={2.4} />
+                      <Check className="h-4.5 w-4.5" strokeWidth={2.4} />
                     </motion.span>
                   ) : (
                     <span
                       className={`flex items-center justify-center gap-[3.5px] ${
-                        isListening || isSpeaking ? "h-[24px]" : "h-[20px]"
+                        isListening || isSpeaking ? "h-[22px]" : "h-[18px]"
                       }`}
                       aria-hidden="true"
                     >
@@ -1474,12 +1547,8 @@ export function HeroStage({
                                     transform: `scaleY(${bar.rest})`,
                                   }
                                 : isBusy
-                                ? {
-                                    animationDelay: bar.procDelay,
-                                  }
-                                : {
-                                    transform: `scaleY(${bar.rest})`,
-                                  }
+                                ? { animationDelay: bar.procDelay }
+                                : { transform: `scaleY(${bar.rest})` }
                             }
                             className={`wave-pill-bar h-full w-[3px] rounded-full bg-current ${modeClass}`}
                           />
@@ -1490,106 +1559,170 @@ export function HeroStage({
                 </motion.button>
               </form>
             </div>
-          </SpotlightCard>
 
-          {/* Interactive Localized Expense Example (Fixed min-h prevents 11-script CLS) */}
-          <div className="mt-3 flex min-h-[30px] items-center px-1">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.button
-                key={language}
+            {/* Interactive Localized Expense Example */}
+            <div className="mt-2 flex min-h-[28px] items-center px-1 sm:mt-2.5">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.button
+                  key={language}
+                  type="button"
+                  disabled={isBusy || isListening}
+                  onClick={() => submitTextCommand(rawExampleQuery, activeLang.samplePrompt)}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.14 }}
+                  className="group pressable inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] py-0.5 text-left text-[13px] leading-[1.45] text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <span>{copy.examplePrefix}</span>
+                  <span className="font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] decoration-dotted underline-offset-4 group-hover:text-[var(--text-primary)] group-hover:decoration-[var(--accent-brand)]">
+                    {activeLang.samplePrompt}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-brand-text)]">
+                    <span>{copy.tryExampleAction}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+                  </span>
+                </motion.button>
+              </AnimatePresence>
+            </div>
+
+            {/* Intentional 3-Action Demo Rail + Secondary Upload Audio (2x2 Mobile Grid -> Flex Row Desktop) */}
+            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:mt-3 sm:flex sm:flex-wrap sm:items-center">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+
+              {/* 1. Try Sample Voice */}
+              <button
                 type="button"
                 disabled={isBusy || isListening}
-                onClick={() => submitTextCommand(rawExampleQuery, activeLang.samplePrompt)}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="group pressable inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-full py-0.5 text-left text-[13px] leading-[1.45] text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
+                onClick={handleTrySampleVoice}
+                className="chip-lift pressable inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[11px] border border-[var(--accent-brand-border)] bg-[var(--accent-brand-soft)] px-3 py-1.5 text-[13px] font-semibold text-[var(--accent-brand-text)] hover:border-[var(--accent-brand)] disabled:opacity-45 sm:min-h-[38px] sm:justify-start sm:px-3.5"
               >
-                <span>{copy.examplePrefix}</span>
-                <span className="font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] decoration-dotted underline-offset-4 group-hover:text-[var(--text-primary)] group-hover:decoration-[var(--accent-sage)]">
-                  {activeLang.samplePrompt}
-                </span>
-                <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--accent-sage-border)] bg-[var(--accent-sage-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-sage)]">
-                  <span>{copy.tryExampleAction}</span>
-                  <ArrowUpRight className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
-                </span>
-              </motion.button>
+                <Headphones className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span className="truncate">{copy.trySampleVoice}</span>
+              </button>
+
+              {/* 2. Scan Sample Receipt */}
+              <button
+                type="button"
+                disabled={isBusy || isListening}
+                onClick={onTriggerSampleReceipt}
+                className="chip-lift pressable inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[11px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-45 sm:min-h-[38px] sm:justify-start sm:px-3.5"
+              >
+                <Receipt className="h-3.5 w-3.5 shrink-0 text-[var(--accent-brand)]" strokeWidth={1.9} aria-hidden="true" />
+                <span className="truncate">{copy.scanSampleReceiptShortcut}</span>
+              </button>
+
+              {/* 3. Ask a Financial Question (Expands 3 localized questions cleanly) */}
+              <button
+                type="button"
+                disabled={isBusy || isListening}
+                aria-expanded={askQuestionsOpen}
+                onClick={() => setAskQuestionsOpen((v) => !v)}
+                className={`chip-lift pressable inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[11px] border px-3 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-45 sm:min-h-[38px] sm:justify-start sm:px-3.5 ${
+                  askQuestionsOpen
+                    ? "border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] text-[var(--accent-ochre-text)]"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-ochre)]" strokeWidth={1.9} aria-hidden="true" />
+                <span className="truncate">{copy.askQuestionTrigger}</span>
+              </button>
+
+              {/* Secondary Audio File Upload (Borderless text-action styling — distinct from primary buttons) */}
+              <button
+                type="button"
+                disabled={isBusy || isListening}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label={copy.uploadAudio}
+                title={copy.uploadAudio}
+                className="pressable inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[11px] px-3 py-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-45 sm:min-h-[38px] sm:justify-start"
+              >
+                <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                <span className="truncate">{copy.uploadAudio}</span>
+              </button>
+            </div>
+
+            {/* Progressive Disclosure Row: 3 Localized Quick Financial Questions */}
+            <AnimatePresence initial={false}>
+              {askQuestionsOpen && (
+                <motion.div
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                  animate={prefersReduced ? { opacity: 1 } : { opacity: 1, height: "auto" }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                  transition={{ duration: 0.2, ease: EASE_OUT_STRONG }}
+                  className="overflow-hidden"
+                >
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-2.5">
+                    <button
+                      type="button"
+                      disabled={isBusy || isListening}
+                      onClick={() =>
+                        submitTextCommand(copy.quickAskFoodQuery, copy.quickAskFood)
+                      }
+                      className="pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-ochre-border)] disabled:opacity-45"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-ochre)]" strokeWidth={2} aria-hidden="true" />
+                      <span>{copy.quickAskFood}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy || isListening}
+                      onClick={() =>
+                        submitTextCommand(copy.quickAskBiggestQuery, copy.quickAskBiggest)
+                      }
+                      className="pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-ochre-border)] disabled:opacity-45"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-ochre)]" strokeWidth={2} aria-hidden="true" />
+                      <span>{copy.quickAskBiggest}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy || isListening}
+                      onClick={() =>
+                        submitTextCommand(copy.quickAskDailyQuery, copy.quickAskDaily)
+                      }
+                      className="pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-ochre-border)] disabled:opacity-45"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-ochre)]" strokeWidth={2} aria-hidden="true" />
+                      <span>{copy.quickAskDaily}</span>
+                    </button>
+                  </div>
+                </motion.div>
+              )}
             </AnimatePresence>
           </div>
+        </motion.div>
 
-          {/* Aligned Quick-Action Row: Sample Voice + Localized Questions + Upload Audio */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="audio/*"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={isBusy || isListening}
-              onClick={handleTrySampleVoice}
-              className="chip-lift pressable inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--accent-sage-border)] bg-[var(--accent-sage-soft)] px-3 text-[12px] font-semibold leading-none text-[var(--accent-sage)] hover:border-[var(--accent-sage)] disabled:opacity-45"
-            >
-              <Headphones className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-              <span>{copy.trySampleVoice}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isBusy || isListening}
-              onClick={() =>
-                submitTextCommand(copy.quickAskFoodQuery, copy.quickAskFood)
-              }
-              className="chip-lift pressable inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-3 text-[12px] font-medium leading-none text-[var(--accent-ochre-text)] hover:border-[var(--accent-ochre)] disabled:opacity-45"
-            >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
-              <span>{copy.quickAskFood}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isBusy || isListening}
-              onClick={() =>
-                submitTextCommand(copy.quickAskBiggestQuery, copy.quickAskBiggest)
-              }
-              className="chip-lift pressable inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-3 text-[12px] font-medium leading-none text-[var(--accent-ochre-text)] hover:border-[var(--accent-ochre)] disabled:opacity-45"
-            >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
-              <span>{copy.quickAskBiggest}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isBusy || isListening}
-              onClick={() =>
-                submitTextCommand(copy.quickAskDailyQuery, copy.quickAskDaily)
-              }
-              className="chip-lift pressable inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-3 text-[12px] font-medium leading-none text-[var(--accent-ochre-text)] hover:border-[var(--accent-ochre)] disabled:opacity-45"
-            >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
-              <span>{copy.quickAskDaily}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isBusy || isListening}
-              onClick={() => fileInputRef.current?.click()}
-              className="chip-lift pressable inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-[12px] font-medium leading-none text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-45"
-            >
-              <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
-              <span>{copy.uploadAudio}</span>
-            </button>
-          </div>
-
-          {/* Interactive 3D Clay Gullak + Real-Data Month-End Pace Tip */}
-          <GullakWidget
+        {/* RIGHT (5 cols): OBJECT 2 — Flagship Interactive 3D Handcrafted Gullak */}
+        <motion.div
+          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: 0.36,
+            delay: prefersReduced ? 0 : 0.06,
+            ease: EASE_OUT_STRONG,
+          }}
+          className="lg:col-span-5"
+        >
+          <GullakShowcase
             dashboard={dashboard}
             language={language}
+            theme={theme}
+            finish={gullakFinish}
+            privacyMode={privacyMode}
+            reducedMotion={prefersReduced}
             loading={loading}
-            coinFlipTrigger={saveFlyTrigger + externalCoinKey}
+            reactionKey={combinedReactionKey}
+            reactionKind={combinedReactionKind}
+            onOpenPersonalize={onOpenPersonalize}
           />
         </motion.div>
       </div>
@@ -1608,19 +1741,21 @@ export function HeroStage({
                   transition={CRITICALLY_DAMPED}
                   role="region"
                   aria-label={copy.coachTitle}
-                  className="glass-surface rounded-[18px] border border-[var(--accent-ochre-border)] bg-[var(--bg-surface)] p-4 sm:px-5"
+                  className="rounded-[18px] border border-[var(--accent-ochre-border)] bg-[var(--bg-surface)] p-4 sm:px-5"
                   style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-medium text-[var(--accent-ochre-text)]">
+                    <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-[var(--accent-ochre-text)]">
                       <Volume2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                      <span className="truncate">“{answerCard.transcript}”</span>
+                      <span className="truncate">
+                        “{maskCurrencyInText(answerCard.transcript, privacyMode)}”
+                      </span>
                       {answerCard.language && answerCard.language !== language && (
                         <button
                           type="button"
                           disabled={isBusy || isListening}
                           onClick={() => submitTextCommand(answerCard.transcript)}
-                          className="pressable inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent-ochre-text)] hover:opacity-85 disabled:opacity-45"
+                          className="pressable inline-flex shrink-0 items-center gap-1 rounded-[8px] border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-ochre-text)] hover:opacity-85 disabled:opacity-45"
                         >
                           <RefreshCw className="h-2.5 w-2.5" strokeWidth={2.2} />
                           <span>
@@ -1636,7 +1771,7 @@ export function HeroStage({
                           type="button"
                           disabled={isBusy || isListening}
                           onClick={() => submitTextCommand(answerCard.transcript)}
-                          className="pressable inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent-ochre-text)] hover:opacity-85 disabled:opacity-45"
+                          className="pressable inline-flex shrink-0 items-center gap-1 rounded-[8px] border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-ochre-text)] hover:opacity-85 disabled:opacity-45"
                         >
                           <RefreshCw className="h-2.5 w-2.5" strokeWidth={2.2} />
                           <span>{copy.staleAnswerTag}</span>
@@ -1645,24 +1780,36 @@ export function HeroStage({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {(answerCard.language ?? language) !== "en-IN" && (
+                      {privacyMode && revealPrivateAnswer && (
                         <button
                           type="button"
-                          onClick={() => setShowEnglishAnswer((v) => !v)}
-                          className="chip-lift pressable rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          onClick={() => setRevealPrivateAnswer(false)}
+                          className="pressable inline-flex h-8 items-center gap-1 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         >
-                          {showEnglishAnswer ? copy.showOriginal : copy.showEnglish}
+                          <EyeOff className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+                          <span>{copy.privacyHideAgain}</span>
                         </button>
                       )}
+
+                      {(!privacyMode || revealPrivateAnswer) &&
+                        (answerCard.language ?? language) !== "en-IN" && (
+                          <button
+                            type="button"
+                            onClick={() => setShowEnglishAnswer((v) => !v)}
+                            className="pressable rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            {showEnglishAnswer ? copy.showOriginal : copy.showEnglish}
+                          </button>
+                        )}
 
                       {answerCard.audio_base64 && answerCard.audio_available !== false ? (
                         autoplayBlocked && !isSpeaking ? (
                           <button
                             type="button"
                             onClick={handleManualAnswerPlay}
-                            className="chip-lift pressable inline-flex h-7 items-center gap-1 rounded-full border border-[var(--accent-ochre)] bg-[var(--accent-ochre-soft)] px-2.5 text-[11.5px] font-semibold text-[var(--accent-ochre-text)]"
+                            className="pressable inline-flex h-8 items-center gap-1 rounded-[9px] border border-[var(--accent-ochre)] bg-[var(--accent-ochre-soft)] px-2.5 text-[12px] font-semibold text-[var(--accent-ochre-text)]"
                           >
-                            <Play className="h-2.5 w-2.5 fill-current" />
+                            <Play className="h-3 w-3 fill-current" />
                             <span>{copy.tapToPlayAudio}</span>
                           </button>
                         ) : (
@@ -1676,7 +1823,7 @@ export function HeroStage({
                               }
                             }}
                             aria-label={isSpeaking ? copy.stop : copy.replay}
-                            className="chip-lift pressable inline-flex h-7 items-center gap-1 rounded-full border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-2.5 text-[11.5px] font-medium text-[var(--accent-ochre-text)]"
+                            className="pressable inline-flex h-8 items-center gap-1 rounded-[9px] border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-2.5 text-[12px] font-medium text-[var(--accent-ochre-text)]"
                           >
                             {isSpeaking ? (
                               <>
@@ -1685,7 +1832,7 @@ export function HeroStage({
                               </>
                             ) : (
                               <>
-                                <Volume2 className="h-3 w-3" strokeWidth={2} />
+                                <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
                                 <span>{copy.replay}</span>
                               </>
                             )}
@@ -1696,7 +1843,7 @@ export function HeroStage({
                           type="button"
                           disabled={retryingAudio}
                           onClick={handleRetryAnswerVoice}
-                          className="chip-lift pressable inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-45"
+                          className="pressable inline-flex h-8 items-center gap-1 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-45"
                         >
                           {retryingAudio ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
@@ -1715,18 +1862,34 @@ export function HeroStage({
                           requestAnimationFrame(() => commandInputRef.current?.focus());
                         }}
                         aria-label={copy.dismiss}
-                        className="pressable flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        className="pressable flex h-8 w-8 items-center justify-center rounded-[9px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                       >
                         <X className="h-3.5 w-3.5" strokeWidth={2} />
                       </button>
                     </div>
                   </div>
 
-                  <p className="mt-2.5 text-[14px] leading-[1.65] text-[var(--text-primary)]">
-                    {showEnglishAnswer ? answerCard.answer_english : answerCard.answer_text}
-                  </p>
+                  {privacyMode && !revealPrivateAnswer ? (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[13px] text-[var(--text-secondary)]">
+                      <span className="inline-flex items-center gap-2">
+                        <EyeOff className="h-4 w-4 shrink-0 text-[var(--text-tertiary)]" strokeWidth={1.9} aria-hidden="true" />
+                        <span>{copy.privacyHiddenNote}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRevealPrivateAnswer(true)}
+                        className="pressable inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[12.5px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent-brand)]"
+                      >
+                        <Eye className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        <span>{copy.privacyRevealOnce}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-2.5 max-w-[75ch] text-[14.5px] leading-[1.65] text-[var(--text-primary)]">
+                      {showEnglishAnswer ? answerCard.answer_english : answerCard.answer_text}
+                    </p>
+                  )}
 
-                  {/* Feature 1: Deterministic SQLite Evidence Summary for Q&A */}
                   {answerCard.intent === "ASK_QUESTION" &&
                     (() => {
                       const evidenceLine = formatEvidenceSummary(answerCard.evidence, copy);
@@ -1742,7 +1905,6 @@ export function HeroStage({
                       ) : null;
                     })()}
 
-                  {/* Feature 3: Conversational Expense Correction Diff + 1-Click Undo */}
                   {answerCard.intent === "CORRECT_LAST_EXPENSE" && (
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--accent-sage-border)] bg-[var(--accent-sage-soft)] px-3 py-2 text-[12px]">
                       <div className="flex flex-wrap items-center gap-2 text-[var(--text-primary)]">
@@ -1754,11 +1916,11 @@ export function HeroStage({
                         {answerCard.changes.amount && (
                           <span className="tabular-nums-strict font-mono">
                             <span className="text-[var(--text-tertiary)] line-through">
-                              {formatINR(Number(answerCard.changes.amount.from))}
+                              {maskMoney(formatINR(Number(answerCard.changes.amount.from)), privacyMode)}
                             </span>{" "}
                             →{" "}
                             <strong className="text-[var(--accent-sage)]">
-                              {formatINR(Number(answerCard.changes.amount.to))}
+                              {maskMoney(formatINR(Number(answerCard.changes.amount.to)), privacyMode)}
                             </strong>
                           </span>
                         )}
@@ -1775,7 +1937,6 @@ export function HeroStage({
                     </div>
                   )}
 
-                  {/* Feature 2 & 4: Inline Purchase Evaluation Verdict Routed via Command Bar */}
                   {answerCard.intent === "CHECK_PURCHASE" &&
                     answerCard.impulse_evaluation &&
                     (() => {
@@ -1807,7 +1968,7 @@ export function HeroStage({
                           <span className="font-medium text-[var(--text-primary)]">
                             {ev.item} ·{" "}
                             <span className="tabular-nums-strict font-mono">
-                              {formatINR(ev.price)}
+                              {maskMoney(formatINR(ev.price), privacyMode)}
                             </span>
                           </span>
                           <span className="tabular-nums-strict font-mono text-[11.5px] text-[var(--text-secondary)]">
@@ -1818,8 +1979,8 @@ export function HeroStage({
                             typeof ev.daily_safe_after === "number" && (
                               <span className="tabular-nums-strict text-[11.5px] text-[var(--text-secondary)]">
                                 {copy.dailyPaceChange(
-                                  formatINR(ev.daily_safe_before),
-                                  formatINR(ev.daily_safe_after)
+                                  maskMoney(formatINR(ev.daily_safe_before), privacyMode),
+                                  maskMoney(formatINR(ev.daily_safe_after), privacyMode)
                                 )}
                               </span>
                             )}
@@ -1833,7 +1994,6 @@ export function HeroStage({
                       );
                     })()}
 
-                  {/* Feature 2 & 3: Clarification Badge & Candidate Matches */}
                   {answerCard.intent === "CLARIFY" && (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
                       <span className="rounded-full border border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] px-2.5 py-0.5 font-semibold text-[var(--accent-ochre-text)]">
@@ -1844,7 +2004,7 @@ export function HeroStage({
                           key={cand.id}
                           className="tabular-nums-strict rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono text-[var(--text-secondary)]"
                         >
-                          {cand.merchant} · {formatINR(cand.amount)}
+                          {cand.merchant} · {maskMoney(formatINR(cand.amount), privacyMode)}
                         </span>
                       ))}
                     </div>
@@ -1877,7 +2037,7 @@ export function HeroStage({
               )}
             </AnimatePresence>
 
-            {/* Transient "Last Logged" Confirmation Card (Auto-dismisses after 12s unless editing) */}
+            {/* Transient "Last Logged" Confirmation Card */}
             <AnimatePresence mode="wait">
               {transientExpense &&
                 (isEditingExpense ? (
@@ -1929,7 +2089,7 @@ export function HeroStage({
                           type="text"
                           value={editMerchant}
                           onChange={(e) => setEditMerchant(e.target.value)}
-                          className="h-10 w-full rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3 text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-sage)] sm:text-[13.5px]"
+                          className="h-10 w-full rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3 text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-brand)] sm:text-[13.5px]"
                           autoFocus
                         />
                       </div>
@@ -1947,7 +2107,7 @@ export function HeroStage({
                           inputMode="decimal"
                           value={editAmount}
                           onChange={(e) => setEditAmount(e.target.value)}
-                          className="tabular-nums-strict h-10 w-full rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3 font-mono text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-sage)] sm:text-[13.5px]"
+                          className="tabular-nums-strict h-10 w-full rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3 font-mono text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-brand)] sm:text-[13.5px]"
                         />
                       </div>
 
@@ -1962,7 +2122,7 @@ export function HeroStage({
                           id="hero-edit-category"
                           value={editCategory}
                           onChange={(e) => setEditCategory(e.target.value)}
-                          className="h-10 w-full rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-2.5 text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-sage)] sm:text-[13.5px]"
+                          className="h-10 w-full rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-2.5 text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-brand)] sm:text-[13.5px]"
                         >
                           {CATEGORIES.map((cat) => (
                             <option key={cat} value={cat}>
@@ -1984,7 +2144,7 @@ export function HeroStage({
                           type="date"
                           value={editDate}
                           onChange={(e) => setEditDate(e.target.value)}
-                          className="tabular-nums-strict h-10 w-full rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-2.5 font-mono text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-sage)] sm:text-[13px]"
+                          className="tabular-nums-strict h-10 w-full rounded-[10px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-2.5 font-mono text-base text-[var(--text-primary)] outline-none focus-visible:border-[var(--accent-brand)] sm:text-[13px]"
                         />
                       </div>
                     </div>
@@ -2035,12 +2195,15 @@ export function HeroStage({
                             </span>
                             <span className="truncate text-[13px] text-[var(--text-tertiary)]">
                               {activeTranscript
-                                ? `“${activeTranscript}”`
-                                : localizeDemoNote(
-                                    transientExpense.merchant,
-                                    transientExpense.notes,
-                                    language
-                                  ) || copy.savedToLedger}
+                                ? `“${maskCurrencyInText(activeTranscript, privacyMode)}”`
+                                : maskCurrencyInText(
+                                    localizeDemoNote(
+                                      transientExpense.merchant,
+                                      transientExpense.notes,
+                                      language
+                                    ) || copy.savedToLedger,
+                                    privacyMode
+                                  )}
                             </span>
                           </div>
                         </div>
@@ -2048,7 +2211,7 @@ export function HeroStage({
 
                       <div className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-2.5 sm:shrink-0 sm:justify-end sm:border-t-0 sm:pt-0">
                         <span className="tabular-nums-strict font-mono text-[18px] font-semibold text-[var(--text-primary)]">
-                          {formatINR(transientExpense.amount)}
+                          {maskMoney(formatINR(transientExpense.amount), privacyMode)}
                         </span>
                         <div className="flex items-center gap-1.5">
                           {sampleClipUrl && (
@@ -2061,7 +2224,7 @@ export function HeroStage({
                                   playSampleClipUrl(sampleClipUrl);
                                 }
                               }}
-                              className="chip-lift pressable inline-flex h-8 items-center gap-1 rounded-full border border-[var(--accent-sage-border)] bg-[var(--accent-sage-soft)] px-2.5 text-[12px] font-medium text-[var(--accent-sage)]"
+                              className="pressable inline-flex h-8 items-center gap-1 rounded-full border border-[var(--accent-sage-border)] bg-[var(--accent-sage-soft)] px-2.5 text-[12px] font-medium text-[var(--accent-sage)]"
                             >
                               {playingSampleClip ? (
                                 <Square className="h-2.5 w-2.5 fill-current" />
@@ -2074,7 +2237,7 @@ export function HeroStage({
                           <button
                             type="button"
                             onClick={() => openInlineEditor(transientExpense)}
-                            className="chip-lift pressable inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                            className="pressable inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                           >
                             <Pencil className="h-3 w-3" strokeWidth={1.9} />
                             <span>{copy.edit}</span>
@@ -2083,7 +2246,7 @@ export function HeroStage({
                             type="button"
                             disabled={removing}
                             onClick={handleRemoveTransient}
-                            className="chip-lift pressable inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-terracotta-border)] hover:text-[var(--accent-terracotta-text)] disabled:opacity-45"
+                            className="pressable inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-terracotta-border)] hover:text-[var(--accent-terracotta-text)] disabled:opacity-45"
                           >
                             <Trash2 className="h-3 w-3" strokeWidth={1.9} />
                             <span>{copy.remove}</span>

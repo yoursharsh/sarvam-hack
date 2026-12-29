@@ -234,6 +234,10 @@ function invokeCopyFn(key, fn, copy) {
       return fn("1.8");
     case "retryAfterHint":
       return fn(12);
+    case "greetingWithName":
+      return fn(copy.showOriginal);
+    case "receiptMoreItems":
+      return fn(2);
     default:
       throw new Error(`Unhandled UICopy function key in test: ${key}`);
   }
@@ -253,7 +257,11 @@ test("Zero ...EN spread inheritance and zero unused UI_COPY keys remain in i18n.
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full);
-      } else if (entry.name !== "i18n.ts" && (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx"))) {
+      } else if (
+        entry.name !== "i18n.ts" &&
+        entry.name !== "i18nPhase10.ts" &&
+        (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx"))
+      ) {
         corpusParts.push(fs.readFileSync(full, "utf8"));
       }
     }

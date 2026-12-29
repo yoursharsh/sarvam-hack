@@ -9,6 +9,15 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return undefined;
+          if (
+            id.includes("three") ||
+            id.includes("@react-three") ||
+            id.includes("its-fine") ||
+            id.includes("react-reconciler") ||
+            id.includes("zustand")
+          ) {
+            return "vendor-3d";
+          }
           if (id.includes("recharts") || id.includes("d3-") || id.includes("victory-vendor")) {
             return "vendor-charts";
           }

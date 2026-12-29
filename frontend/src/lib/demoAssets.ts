@@ -85,6 +85,38 @@ export const SYNTHETIC_RECEIPT_DATA = {
   grandTotal: 588,
 };
 
+export interface SyntheticReceiptPreviewBreakdown {
+  merchant: string;
+  visibleItems: SyntheticReceiptItem[];
+  remainingCount: number;
+  remainingSum: number;
+  taxTotal: number;
+  subtotal: number;
+  grandTotal: number;
+}
+
+/**
+ * Derives the compact paper-receipt miniature lines strictly from SYNTHETIC_RECEIPT_DATA
+ * so every displayed item, remaining-items subtotal, tax line, and grand total reconcile exactly.
+ */
+export function getSyntheticReceiptPreviewBreakdown(
+  visibleLimit = 2
+): SyntheticReceiptPreviewBreakdown {
+  const visibleItems = SYNTHETIC_RECEIPT_DATA.items.slice(0, visibleLimit);
+  const rest = SYNTHETIC_RECEIPT_DATA.items.slice(visibleLimit);
+  const remainingSum = rest.reduce((acc, row) => acc + row.lineTotal, 0);
+  const taxTotal = SYNTHETIC_RECEIPT_DATA.cgst + SYNTHETIC_RECEIPT_DATA.sgst;
+  return {
+    merchant: SYNTHETIC_RECEIPT_DATA.merchant,
+    visibleItems,
+    remainingCount: rest.length,
+    remainingSum,
+    taxTotal,
+    subtotal: SYNTHETIC_RECEIPT_DATA.subtotal,
+    grandTotal: SYNTHETIC_RECEIPT_DATA.grandTotal,
+  };
+}
+
 /**
  * Generates a crisp, high-contrast synthetic Indian GST restaurant receipt PNG
  * stamped with the active calendar month's IST date so Document AI OCR extracts

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type ResolvedTheme = "light" | "dark";
+export type AppearanceMode = "light" | "dark" | "system";
 
 const STORAGE_KEY = "color-scheme";
 
@@ -26,16 +27,18 @@ function syncMeta(stored: ResolvedTheme | null) {
 }
 
 /**
- * Dual-theme hook aligned with Modern Web Guidance:
+ * Dual-theme hook supporting Light, Dark, and System appearance modes:
  * - Reflects override through <meta name="color-scheme"> so CSS light-dark() updates natively
  * - Persists explicit overrides in localStorage and syncs across tabs
- * - Returns resolvedTheme ("light" | "dark") for VoiceWaveCanvas, Recharts, and Sonner
+ * - Returns resolvedTheme ("light" | "dark"), appearance ("light" | "dark" | "system"),
+ *   setAppearance, and toggleTheme for TopBar, PersonalizationPanel, 3D Gullak, Recharts, and Sonner
  */
 export function useTheme() {
   const [stored, setStored] = useState<ResolvedTheme | null>(() => getStoredTheme());
   const [system, setSystem] = useState<ResolvedTheme>(() => getSystemTheme());
 
   const resolvedTheme: ResolvedTheme = stored ?? system;
+  const appearance: AppearanceMode = stored ?? "system";
 
   useEffect(() => {
     syncMeta(stored);
@@ -59,23 +62,25 @@ export function useTheme() {
     };
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    const currentResolved = stored ?? getSystemTheme();
-    const target: ResolvedTheme = currentResolved === "dark" ? "light" : "dark";
-    const currentSystem = getSystemTheme();
-
+  const setAppearance = useCallback((mode: AppearanceMode) => {
     try {
-      if (target === currentSystem) {
+      if (mode === "system") {
         localStorage.removeItem(STORAGE_KEY);
         setStored(null);
       } else {
-        localStorage.setItem(STORAGE_KEY, target);
-        setStored(target);
+        localStorage.setItem(STORAGE_KEY, mode);
+        setStored(mode);
       }
     } catch {
-      setStored(target);
+      setStored(mode === "system" ? null : mode);
     }
-  }, [stored]);
+  }, []);
 
-  return { resolvedTheme, toggleTheme };
+  const toggleTheme = useCallback(() => {
+    const currentResolved = stored ?? getSystemTheme();
+    const target: ResolvedTheme = currentResolved === "dark" ? "light" : "dark";
+    setAppearance(target);
+  }, [stored, setAppearance]);
+
+  return { resolvedTheme, appearance, setAppearance, toggleTheme };
 }

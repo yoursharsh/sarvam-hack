@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "./styles/tokens.css";
 
-/* Typed angle custom property for GPU-smooth conic perimeter light glide */
+/* Typed angle custom property for active voice perimeter motion */
 @property --perimeter-angle {
   syntax: "<angle>";
   initial-value: 120deg;
@@ -12,6 +12,7 @@
   html {
     scrollbar-gutter: stable;
     scroll-padding-block-start: 84px;
+    scroll-behavior: smooth;
     overflow-x: clip;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
@@ -22,13 +23,13 @@
     color: var(--text-primary);
     font-family: var(--font-sans);
     font-optical-sizing: auto;
-    caret-color: var(--accent-sage);
+    caret-color: var(--accent-brand);
     -webkit-tap-highlight-color: transparent;
     transition: background-color 220ms ease, color 220ms ease;
   }
 
   ::selection {
-    background-color: var(--accent-sage-soft);
+    background-color: var(--accent-brand-soft);
     color: var(--text-primary);
   }
 
@@ -42,7 +43,6 @@
     text-wrap: pretty;
   }
 
-  /* Theme-aware subtle scrollbars */
   ::-webkit-scrollbar {
     width: 7px;
     height: 7px;
@@ -61,7 +61,7 @@
   font-optical-sizing: auto;
 }
 
-/* Complex Indic script line-height & vowel-sign clipping protection (Devanagari, Dravidian, Eastern, Western) */
+/* Complex Indic script line-height & vowel-sign clipping protection */
 :root:not([lang="en-IN"]):not([lang="en"]) .font-editorial {
   line-height: 1.24;
   padding-block: 0.04em;
@@ -75,9 +75,9 @@
   line-height: 1.52;
 }
 
-/* Prevent tall Indic ascenders/descenders (matras/conjuncts) from clipping inside compact pills */
 :root:not([lang="en-IN"]):not([lang="en"]) button,
-:root:not([lang="en-IN"]):not([lang="en"]) input {
+:root:not([lang="en-IN"]):not([lang="en"]) input,
+:root:not([lang="en-IN"]):not([lang="en"]) select {
   line-height: 1.38;
 }
 
@@ -85,41 +85,40 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Warm natural editorial atmosphere — clean mineral wash, zero neon grid slop */
+/* Restrained mineral editorial atmosphere — calm directional warmth, zero generic glows */
 .editorial-canvas {
   background-color: var(--bg-canvas);
   background-image:
     radial-gradient(
-      ellipse 70% 42% at 72% 8%,
-      var(--accent-sage-soft),
-      transparent 62%
+      ellipse 64% 38% at 78% 4%,
+      var(--accent-brand-soft),
+      transparent 66%
     ),
     radial-gradient(
-      ellipse 54% 34% at 18% 0%,
+      ellipse 46% 28% at 14% 0%,
       var(--accent-ochre-soft),
-      transparent 60%
+      transparent 62%
     );
   background-repeat: no-repeat;
 }
 
-/* Tactile pointer-down press response */
+/* Tactile pointer-down press response (80-140ms per motion hierarchy) */
 .pressable {
   transition:
-    transform 150ms var(--ease-out-strong),
-    background-color 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    box-shadow 200ms ease,
-    opacity 180ms ease;
+    transform 120ms var(--ease-out-strong),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 180ms ease,
+    opacity 160ms ease;
 }
 
 .pressable:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.975);
 }
 
 /* ============================================================================
- * OPTION #2: LOOPING CONIC PERIMETER GLOW COMMAND BAR
- * Full 360° amber -> sage-green -> amber rotating perimeter + outer pill focus
+ * COMMAND DOCK PERIMETER — CALM AT REST, PURPOSEFULLY LIT WHEN ACTIVE
  * ============================================================================ */
 @keyframes perimeterSpin {
   from {
@@ -140,11 +139,11 @@
   position: relative;
   border-radius: 9999px;
   padding: 1.5px;
-  background: var(--border-hairline);
-  box-shadow: var(--shadow-card);
+  background: var(--border-strong);
+  box-shadow: var(--shadow-elevated);
   transition:
-    box-shadow 260ms var(--ease-out-strong),
-    background-color 220ms ease;
+    box-shadow 220ms var(--ease-out-strong),
+    background-color 200ms ease;
 }
 
 .command-perimeter-shell::before {
@@ -154,18 +153,16 @@
   border-radius: 9999px;
   background: conic-gradient(
     from var(--perimeter-angle),
-    var(--accent-ochre) 0deg,
-    var(--accent-sage) 130deg,
-    var(--accent-ochre) 245deg,
-    var(--accent-sage) 315deg,
+    var(--accent-brand) 0deg,
+    var(--accent-ochre) 140deg,
+    var(--accent-brand) 260deg,
     var(--accent-ochre) 360deg
   );
-  opacity: 0.62;
-  transition: opacity 260ms var(--ease-out-strong);
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out-strong);
   pointer-events: none;
 }
 
-/* Soft ambient halo behind perimeter */
 .command-perimeter-shell::after {
   content: "";
   position: absolute;
@@ -173,72 +170,66 @@
   border-radius: 9999px;
   background: conic-gradient(
     from var(--perimeter-angle),
-    var(--accent-ochre) 0deg,
-    var(--accent-sage) 140deg,
-    var(--accent-ochre) 255deg,
-    var(--accent-sage) 320deg,
+    var(--accent-brand) 0deg,
+    var(--accent-ochre) 150deg,
+    var(--accent-brand) 300deg,
     var(--accent-ochre) 360deg
   );
-  filter: blur(15px);
-  opacity: 0.16;
-  transition: opacity 320ms var(--ease-out-strong);
+  filter: blur(14px);
+  opacity: 0;
+  transition: opacity 240ms var(--ease-out-strong);
   pointer-events: none;
   z-index: -1;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .command-perimeter-shell:hover::before {
-    opacity: 0.85;
-  }
-  .command-perimeter-shell:hover::after {
-    opacity: 0.25;
+    opacity: 0.48;
   }
 }
 
-/* Clean focus state lives on the outer rounded Command Bar pill (zero inner input rectangle) */
 .command-perimeter-shell:focus-within {
   box-shadow:
-    0 0 0 2px var(--accent-sage-border),
-    var(--shadow-card);
+    0 0 0 2px var(--accent-brand-border),
+    var(--shadow-elevated);
 }
 .command-perimeter-shell:focus-within::before {
-  opacity: 1;
+  opacity: 0.85;
 }
 .command-perimeter-shell:focus-within::after {
-  opacity: 0.3;
+  opacity: 0.16;
 }
 
-/* Purposeful perimeter rotation ONLY during active user states (calm and still at idle) */
+/* Purposeful perimeter rotation ONLY during active listening / processing / speaking */
 @media (prefers-reduced-motion: no-preference) {
-  .command-perimeter-shell[data-stage="listening"]::before,
-  .command-perimeter-shell[data-stage="listening"]::after {
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="listening"]::before,
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="listening"]::after {
     opacity: 1;
     animation: perimeterSpin 2.6s linear infinite;
   }
-  .command-perimeter-shell[data-stage="listening"]::after {
-    opacity: 0.36;
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="listening"]::after {
+    opacity: 0.24;
   }
 
-  .command-perimeter-shell[data-stage="processing"]::before,
-  .command-perimeter-shell[data-stage="processing"]::after {
-    opacity: 0.96;
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="processing"]::before,
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="processing"]::after {
+    opacity: 0.92;
     animation: perimeterSpin 1.85s linear infinite;
   }
-  .command-perimeter-shell[data-stage="processing"]::after {
-    opacity: 0.30;
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="processing"]::after {
+    opacity: 0.2;
   }
 
-  .command-perimeter-shell[data-stage="speaking"]::before,
-  .command-perimeter-shell[data-stage="speaking"]::after {
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="speaking"]::before,
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="speaking"]::after {
     opacity: 1;
     animation: perimeterSpin 2.35s linear infinite;
   }
-  .command-perimeter-shell[data-stage="speaking"]::after {
-    opacity: 0.38;
+  :root:not([data-reduced-motion="true"]) .command-perimeter-shell[data-stage="speaking"]::after {
+    opacity: 0.26;
   }
 }
 
-/* Warm amber-gold perimeter palette when Bulbul TTS is speaking */
 .command-perimeter-shell[data-stage="speaking"]::before,
 .command-perimeter-shell[data-stage="speaking"]::after {
   background: conic-gradient(
@@ -253,21 +244,20 @@
   opacity: 1;
 }
 .command-perimeter-shell[data-stage="speaking"]::after {
-  opacity: 0.38;
+  opacity: 0.24;
 }
 
-/* Crisp sage confirmation border when expense is saved */
 .command-perimeter-shell[data-stage="saved"]::before {
   background: var(--accent-sage);
   opacity: 1;
 }
 .command-perimeter-shell[data-stage="saved"]::after {
   background: var(--accent-sage);
-  opacity: 0.28;
+  opacity: 0.2;
 }
 
 /* ============================================================================
- * LIVING WAVEFORM PILL BARS (Apple Intelligence Style — 5 Fluid Vertical Bars)
+ * LIVING WAVEFORM PILL BARS (5 Organic Soundbars)
  * ============================================================================ */
 @keyframes waveBreathe {
   0%,
@@ -295,100 +285,167 @@
 
 .wave-pill-bar {
   transform-origin: center;
-  transition: transform 200ms var(--ease-out-strong), opacity 200ms ease;
+  transition: transform 180ms var(--ease-out-strong), opacity 180ms ease;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Calm at rest; subtle purposeful lift on hover/focus; live animation during processing/voice */
-  .wave-pill-trigger:hover .wave-pill-bar-idle,
-  .wave-pill-trigger:focus-visible .wave-pill-bar-idle {
+  :root:not([data-reduced-motion="true"]) .wave-pill-trigger:hover .wave-pill-bar-idle,
+  :root:not([data-reduced-motion="true"]) .wave-pill-trigger:focus-visible .wave-pill-bar-idle {
     animation-name: waveBreathe;
     animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
   }
 
-  .wave-pill-bar-processing {
+  :root:not([data-reduced-motion="true"]) .wave-pill-bar-processing {
     animation: waveTravel 0.95s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
 }
 
 /* ============================================================================
- * TACTILE HOVER MICRO-TRANSFORMATIONS (Hover-Pointer Gated)
+ * PHYSICAL PAPER RECEIPT SHEET (Serrated bottom edge + tactile elevation)
+ * ============================================================================ */
+.paper-receipt-sheet {
+  position: relative;
+  background-color: var(--bg-paper);
+  background-image:
+    radial-gradient(rgba(128, 118, 104, 0.06) 1px, transparent 0);
+  background-size: 16px 16px;
+  border: 1px solid var(--bg-paper-edge);
+  box-shadow:
+    0 2px 6px var(--shadow-color-edge),
+    0 14px 28px -12px var(--shadow-color-soft);
+}
+
+.paper-receipt-serrated {
+  height: 8px;
+  width: 100%;
+  background:
+    linear-gradient(-45deg, transparent 33.33%, var(--bg-paper) 33.33%, var(--bg-paper) 66.66%, transparent 66.66%),
+    linear-gradient(45deg, transparent 33.33%, var(--bg-paper) 33.33%, var(--bg-paper) 66.66%, transparent 66.66%);
+  background-size: 12px 16px;
+  background-position: 0 -8px;
+  filter: drop-shadow(0 2px 2px var(--shadow-color-edge));
+}
+
+/* ============================================================================
+ * ACCESSIBLE CUSTOM RANGE SLIDER (Affordability Simulator)
+ * ============================================================================ */
+.hisab-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--bg-subtle);
+  outline: none;
+  cursor: pointer;
+}
+
+.hisab-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: var(--bg-surface);
+  border: 2.5px solid var(--accent-brand);
+  box-shadow: 0 2px 8px var(--shadow-color-soft);
+  transition: transform 140ms var(--ease-out-strong), box-shadow 140ms ease;
+}
+
+.hisab-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: var(--bg-surface);
+  border: 2.5px solid var(--accent-brand);
+  box-shadow: 0 2px 8px var(--shadow-color-soft);
+  transition: transform 140ms var(--ease-out-strong), box-shadow 140ms ease;
+}
+
+.hisab-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--accent-brand-soft), 0 2px 8px var(--shadow-color-soft);
+}
+.hisab-slider:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px var(--accent-brand-soft), 0 2px 8px var(--shadow-color-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hisab-slider:hover::-webkit-slider-thumb {
+    transform: scale(1.08);
+  }
+  .hisab-slider:hover::-moz-range-thumb {
+    transform: scale(1.08);
+  }
+}
+
+/* ============================================================================
+ * RESTRAINED HOVER MICRO-INTERACTIONS (Hover-Pointer Gated, Zero Card Tilt)
  * ============================================================================ */
 .chip-lift {
   position: relative;
   transition:
-    transform 180ms var(--ease-out-strong),
-    border-color 180ms ease,
-    background-color 180ms ease,
-    box-shadow 200ms var(--ease-out-strong),
-    color 180ms ease;
+    transform 150ms var(--ease-out-strong),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 180ms var(--ease-out-strong),
+    color 160ms ease;
 }
 
 .ledger-row-interactive {
-  transition:
-    background-color 180ms ease,
-    transform 200ms var(--ease-out-strong);
-}
-
-.ledger-slide {
-  transition: transform 200ms var(--ease-out-strong);
+  transition: background-color 160ms ease;
 }
 
 .dropzone-icon {
   transition:
-    transform 240ms var(--ease-out-strong),
-    box-shadow 240ms var(--ease-out-strong),
-    border-color 200ms ease;
+    transform 200ms var(--ease-out-strong),
+    box-shadow 200ms var(--ease-out-strong),
+    border-color 180ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .chip-lift:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px -8px var(--shadow-color-soft);
+    transform: translateY(-1.5px);
+    box-shadow: 0 6px 14px -8px var(--shadow-color-soft);
   }
   .chip-lift:active:not(:disabled) {
-    transform: translateY(0) scale(0.97);
+    transform: translateY(0) scale(0.975);
   }
 
   .ledger-row-interactive:hover {
     background-color: var(--bg-subtle);
   }
-  .ledger-row-interactive:hover .ledger-slide {
-    transform: translateX(3px);
-  }
 
   .dropzone-interactive:hover:not(:disabled) .dropzone-icon {
-    transform: translateY(-3px) scale(1.06);
-    border-color: var(--accent-sage-border);
-    box-shadow: 0 10px 20px -10px var(--shadow-color-soft);
+    transform: translateY(-2px);
+    border-color: var(--accent-brand-border);
   }
 }
 
-/* GPU-composited holographic laser sweep for Receipt Scanner */
+/* Controlled GPU scanline for Receipt Scanner */
 @keyframes laserSweepGpu {
   0% {
     transform: translate3d(0, 6px, 0);
-    opacity: 0.92;
+    opacity: 0.85;
   }
   50% {
-    transform: translate3d(0, 174px, 0);
-    opacity: 1;
+    transform: translate3d(0, 168px, 0);
+    opacity: 0.95;
   }
   100% {
     transform: translate3d(0, 6px, 0);
-    opacity: 0.92;
+    opacity: 0.85;
   }
 }
 
 .animate-laser-sweep-gpu {
   will-change: transform, opacity;
-  animation: laserSweepGpu 2.05s var(--ease-in-out-strong) infinite;
+  animation: laserSweepGpu 2.1s var(--ease-in-out-strong) infinite;
 }
 
 /* Accessible focus ring (WCAG 2.4.7 & 1.4.11) */
 :focus-visible {
-  outline: 2px solid var(--accent-sage);
+  outline: 2px solid var(--accent-brand);
   outline-offset: 2px;
 }
 
@@ -402,8 +459,11 @@
   box-shadow: var(--shadow-popover) !important;
 }
 
-/* Accessibility: reduced motion, reduced transparency, and forced colors */
+/* Reduced motion: honors BOTH OS preference AND app-level Personalization setting */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   body {
     transition: none;
   }
@@ -412,12 +472,10 @@
   }
   .animate-laser-sweep-gpu {
     animation: none;
-    transform: translate3d(0, 88px, 0);
+    transform: translate3d(0, 84px, 0);
   }
   .command-perimeter-shell::before,
-  .command-perimeter-shell::after {
-    animation: none !important;
-  }
+  .command-perimeter-shell::after,
   .wave-pill-bar-idle,
   .wave-pill-bar-processing {
     animation: none !important;
@@ -425,10 +483,35 @@
   .pressable:active:not(:disabled),
   .chip-lift:hover:not(:disabled),
   .chip-lift:active:not(:disabled),
-  .ledger-row-interactive:hover .ledger-slide,
   .dropzone-interactive:hover:not(:disabled) .dropzone-icon {
     transform: none !important;
   }
+}
+
+:root[data-reduced-motion="true"] {
+  scroll-behavior: auto;
+}
+:root[data-reduced-motion="true"] body {
+  transition: none;
+}
+:root[data-reduced-motion="true"] .animate-pulse {
+  animation: none !important;
+}
+:root[data-reduced-motion="true"] .animate-laser-sweep-gpu {
+  animation: none;
+  transform: translate3d(0, 84px, 0);
+}
+:root[data-reduced-motion="true"] .command-perimeter-shell::before,
+:root[data-reduced-motion="true"] .command-perimeter-shell::after,
+:root[data-reduced-motion="true"] .wave-pill-bar-idle,
+:root[data-reduced-motion="true"] .wave-pill-bar-processing {
+  animation: none !important;
+}
+:root[data-reduced-motion="true"] .pressable:active:not(:disabled),
+:root[data-reduced-motion="true"] .chip-lift:hover:not(:disabled),
+:root[data-reduced-motion="true"] .chip-lift:active:not(:disabled),
+:root[data-reduced-motion="true"] .dropzone-interactive:hover:not(:disabled) .dropzone-icon {
+  transform: none !important;
 }
 
 @media (prefers-reduced-transparency: reduce) {

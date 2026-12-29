@@ -1,6 +1,7 @@
+import { PHASE10_COPY, type Phase10Copy } from "./i18nPhase10.ts";
 import type { LanguageCode } from "./types";
 
-export interface UICopy {
+interface BaseUICopy {
   poweredBy: string;
   skipToContent: string;
   lightModeLabel: string;
@@ -219,6 +220,8 @@ export interface UICopy {
   retryAfterHint: (seconds: number) => string;
 }
 
+export interface UICopy extends BaseUICopy, Phase10Copy {}
+
 const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const EN_MONTHS_FULL = [
   "January", "February", "March", "April", "May", "June",
@@ -236,7 +239,7 @@ const EN_CATEGORIES: Record<string, string> = {
   Other: "Other",
 };
 
-const EN: UICopy = {
+const EN: BaseUICopy = {
   poweredBy: "Powered by Sarvam AI",
   skipToContent: "Skip to content",
   lightModeLabel: "Switch to Warm Alabaster light mode",
@@ -272,7 +275,7 @@ const EN: UICopy = {
   showEnglish: "English",
 
   commandPlaceholder: "Log an expense or ask a question…",
-  voiceSubtitle: "Type or speak in any Indian language",
+  voiceSubtitle: "Speak or type in your language",
   speakLabel: "Start voice input",
   stopLabel: "Stop recording",
   listeningStatus: "Listening…",
@@ -301,7 +304,7 @@ const EN: UICopy = {
   evaluate: "Evaluate",
   checking: "Checking…",
   confidenceLabel: "confidence",
-  ofLeftLabel: "of left",
+  ofLeftLabel: "of remaining budget",
   budgetImpactLabel: "Budget impact",
   afterPurchaseLabel: "After this purchase",
   leftLabel: "left",
@@ -409,7 +412,7 @@ const EN: UICopy = {
   receiptReviewTitle: "Review receipt",
   receiptReviewHint: "Verify total and details before saving to your ledger.",
   receiptDocLangLabel: "Bill language",
-  receiptDocLangAuto: "Auto bill",
+  receiptDocLangAuto: "Detect bill language",
   confirmExpense: "Confirm expense",
   confirmAnyway: "Save anyway",
   confirmingExpense: "Saving…",
@@ -601,7 +604,7 @@ const MR_MONTHS_FULL = ["जानेवारी", "फेब्रुवार
 const PA_MONTHS_FULL = ["ਜਨਵਰੀ", "ਫ਼ਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ", "ਜੁਲਾਈ", "ਅਗਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ"];
 const OD_MONTHS_FULL = ["ଜାନୁଆରୀ", "ଫେବୃଆରୀ", "ମାର୍ଚ୍ଚ", "ଏପ୍ରିଲ୍", "ମେ", "ଜୁନ୍", "ଜୁଲାଇ", "ଅଗଷ୍ଟ", "ସେପ୍ଟେମ୍ବର", "ଅକ୍ଟୋବର", "ନଭେମ୍ବର", "ଡିସେମ୍ବର"];
 
-export const UI_COPY: Record<LanguageCode, UICopy> = {
+const BASE_UI_COPY: Record<LanguageCode, BaseUICopy> = {
   "en-IN": EN,
   "hi-IN": {
     poweredBy: "Sarvam AI द्वारा संचालित",
@@ -639,7 +642,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showEnglish: "अंग्रेज़ी",
 
     commandPlaceholder: "खर्च लिखें या सवाल पूछें…",
-    voiceSubtitle: "बोलें या लिखें — किसी भी भारतीय भाषा में",
+    voiceSubtitle: "अपनी भाषा में बोलें या लिखें",
     speakLabel: "बोलकर दर्ज करें या पूछें",
     stopLabel: "रिकॉर्डिंग रोकें",
     listeningStatus: "सुन रहा हूँ…",
@@ -776,7 +779,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "रसीद जाँचें",
     receiptReviewHint: "सेव करने से पहले कुल राशि और विवरण सत्यापित करें।",
     receiptDocLangLabel: "बिल भाषा",
-    receiptDocLangAuto: "ऑटो बिल",
+    receiptDocLangAuto: "बिल भाषा स्वतः पहचानें",
     confirmExpense: "खर्च की पुष्टि करें",
     confirmAnyway: "फिर भी सेव करें",
     confirmingExpense: "सेव हो रहा है…",
@@ -868,7 +871,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "తెలుగు",
     showEnglish: "ఇంగ్లీష్",
     commandPlaceholder: "ఖర్చు రాయండి లేదా ప్రశ్న అడగండి…",
-    voiceSubtitle: "ఏ భారతీయ భాషలోనైనా మాట్లాడండి లేదా టైప్ చేయండి",
+    voiceSubtitle: "మీ భాషలో మాట్లాడండి లేదా టైప్ చేయండి",
     speakLabel: "మాట్లాడటం ప్రారంభించండి",
     stopLabel: "రికార్డింగ్ ఆపండి",
     listeningStatus: "వింటున్నాను…",
@@ -895,7 +898,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     evaluate: "పరిశీలించు",
     checking: "పరిశీలిస్తోంది…",
     confidenceLabel: "నమ్మకం",
-    ofLeftLabel: "మిగిలిన దానిలో",
+    ofLeftLabel: "మిగిలిన బడ్జెట్‌లో",
     budgetImpactLabel: "బడ్జెట్ ప్రభావం",
     afterPurchaseLabel: "కొనుగోలు తర్వాత",
     leftLabel: "మిగులుతుంది",
@@ -1003,7 +1006,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "రసీదు సమీక్ష",
     receiptReviewHint: "సేవ్ చేసే ముందు మొత్తం మరియు వివరాలను తనిఖీ చేయండి.",
     receiptDocLangLabel: "బిల్లు భాష",
-    receiptDocLangAuto: "ఆటో బిల్లు",
+    receiptDocLangAuto: "బిల్లు భాష స్వయంగా గుర్తించు",
     confirmExpense: "ఖర్చు నిర్ధారించండి",
     confirmAnyway: "అయినా సేవ్ చేయండి",
     confirmingExpense: "సేవ్ అవుతోంది…",
@@ -1092,7 +1095,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "தமிழ்",
     showEnglish: "ஆங்கிலம்",
     commandPlaceholder: "செலவை எழுதுங்கள் அல்லது கேள்வி கேளுங்கள்…",
-    voiceSubtitle: "எந்த இந்திய மொழியிலும் பேசுங்கள் அல்லது தட்டச்சு செய்யுங்கள்",
+    voiceSubtitle: "உங்கள் மொழியில் பேசுங்கள் அல்லது தட்டச்சு செய்யுங்கள்",
     speakLabel: "குரல் பதிவைத் தொடங்கு",
     stopLabel: "பதிவை நிறுத்து",
     listeningStatus: "கேட்கிறது…",
@@ -1119,7 +1122,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     evaluate: "சரிபார்",
     checking: "சரிபார்க்கிறது…",
     confidenceLabel: "நம்பிக்கை",
-    ofLeftLabel: "மீதமுள்ளதில்",
+    ofLeftLabel: "மீதமுள்ள பட்ஜெட்டில்",
     budgetImpactLabel: "பட்ஜெட் தாக்கம்",
     afterPurchaseLabel: "வாங்கிய பிறகு",
     leftLabel: "மீதம்",
@@ -1227,7 +1230,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "ரசீது சரிபார்ப்பு",
     receiptReviewHint: "சேமிக்கும் முன் மொத்தத் தொகை மற்றும் விவரங்களைச் சரிபார்க்கவும்.",
     receiptDocLangLabel: "பில் மொழி",
-    receiptDocLangAuto: "தானியங்கி பில்",
+    receiptDocLangAuto: "பில் மொழி தானியங்கி",
     confirmExpense: "செலவை உறுதிப்படுத்து",
     confirmAnyway: "ஆனாலும் சேமி",
     confirmingExpense: "சேமிக்கிறது…",
@@ -1316,7 +1319,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "ಕನ್ನಡ",
     showEnglish: "ಇಂಗ್ಲಿಷ್",
     commandPlaceholder: "ಖರ್ಚು ಬರೆಯಿರಿ ಅಥವಾ ಪ್ರಶ್ನೆ ಕೇಳಿ…",
-    voiceSubtitle: "ಯಾವುದೇ ಭಾರತೀಯ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ",
+    voiceSubtitle: "ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ",
     speakLabel: "ಧ್ವನಿ ದಾಖಲಿಸಲು ಪ್ರಾರಂಭಿಸಿ",
     stopLabel: "ರೆಕಾರ್ಡಿಂಗ್ ನಿಲ್ಲಿಸಿ",
     listeningStatus: "ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ…",
@@ -1343,7 +1346,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     evaluate: "ಪರಿಶೀಲಿಸಿ",
     checking: "ಪರಿಶೀಲಿಸುತ್ತಿದೆ…",
     confidenceLabel: "ವಿಶ್ವಾಸ",
-    ofLeftLabel: "ಉಳಿದದ್ದರಲ್ಲಿ",
+    ofLeftLabel: "ಉಳಿದ ಬಜೆಟ್‌ನಲ್ಲಿ",
     budgetImpactLabel: "ಬಜೆಟ್ ಪರಿಣಾಮ",
     afterPurchaseLabel: "ಖರೀದಿ ನಂತರ",
     leftLabel: "ಉಳಿಯುತ್ತದೆ",
@@ -1451,7 +1454,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "ರಸೀದಿ ಪರಿಶೀಲನೆ",
     receiptReviewHint: "ಉಳಿಸುವ ಮೊದಲು ಒಟ್ಟು ಮೊತ್ತ ಮತ್ತು ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
     receiptDocLangLabel: "ಬಿಲ್ ಭಾಷೆ",
-    receiptDocLangAuto: "ಸ್ವಯಂ ಬಿಲ್",
+    receiptDocLangAuto: "ಬಿಲ್ ಭಾಷೆ ಸ್ವಯಂ ಗುರುತಿಸಿ",
     confirmExpense: "ಖರ್ಚು ದೃಢೀಕರಿಸಿ",
     confirmAnyway: "ಆದರೂ ಉಳಿಸಿ",
     confirmingExpense: "ಉಳಿಸುತ್ತಿದೆ…",
@@ -1540,7 +1543,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "മലയാളം",
     showEnglish: "ഇംഗ്ലീഷ്",
     commandPlaceholder: "ചെലവ് എഴുതൂ അല്ലെങ്കിൽ ചോദ്യം ചോദിക്കൂ…",
-    voiceSubtitle: "ഏത് ഇന്ത്യൻ ഭാഷയിലും സംസാരിക്കൂ അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യൂ",
+    voiceSubtitle: "നിങ്ങളുടെ ഭാഷയിൽ സംസാരിക്കൂ അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യൂ",
     speakLabel: "ശബ്ദ റെക്കോർഡിംഗ് തുടങ്ങുക",
     stopLabel: "റെക്കോർഡിംഗ് നിർത്തുക",
     listeningStatus: "കേൾക്കുന്നു…",
@@ -1567,7 +1570,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     evaluate: "പരിശോധിക്കുക",
     checking: "പരിശോധിക്കുന്നു…",
     confidenceLabel: "ഉറപ്പ്",
-    ofLeftLabel: "ബാക്കിയുള്ളതിൽ",
+    ofLeftLabel: "ബാക്കി ബജറ്റിൽ",
     budgetImpactLabel: "ബജറ്റ് ആഘാതം",
     afterPurchaseLabel: "വാങ്ങിയ ശേഷം",
     leftLabel: "ബാക്കി",
@@ -1675,7 +1678,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "രസീത് പരിശോധിക്കുക",
     receiptReviewHint: "സേവ് ചെയ്യുന്നതിന് മുമ്പ് തുകയും വിവരങ്ങളും ഉറപ്പാക്കുക.",
     receiptDocLangLabel: "ബിൽ ഭാഷ",
-    receiptDocLangAuto: "ഓട്ടോ ബിൽ",
+    receiptDocLangAuto: "ബിൽ ഭാഷ സ്വയം കണ്ടെത്തുക",
     confirmExpense: "ചെലവ് സ്ഥിരീകരിക്കുക",
     confirmAnyway: "എന്നിട്ടും സേവ് ചെയ്യുക",
     confirmingExpense: "സേവ് ചെയ്യുന്നു…",
@@ -1764,7 +1767,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "বাংলা",
     showEnglish: "ইংরেজি",
     commandPlaceholder: "খরচ লিখুন বা প্রশ্ন করুন…",
-    voiceSubtitle: "যেকোনো ভারতীয় ভাষায় বলুন বা লিখুন",
+    voiceSubtitle: "আপনার ভাষায় বলুন বা লিখুন",
     speakLabel: "ভয়েস রেকর্ডিং শুরু করুন",
     stopLabel: "রেকর্ডিং থামান",
     listeningStatus: "শুনছি…",
@@ -1899,7 +1902,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "রসিদ যাচাই করুন",
     receiptReviewHint: "সেভ করার আগে মোট টাকা ও বিবরণ মিলিয়ে নিন।",
     receiptDocLangLabel: "বিলের ভাষা",
-    receiptDocLangAuto: "অটো বিল",
+    receiptDocLangAuto: "বিলের ভাষা স্বয়ংক্রিয়",
     confirmExpense: "খরচ নিশ্চিত করুন",
     confirmAnyway: "তবুও সেভ করুন",
     confirmingExpense: "সেভ হচ্ছে…",
@@ -1988,7 +1991,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "ગુજરાતી",
     showEnglish: "અંગ્રેજી",
     commandPlaceholder: "ખર્ચ લખો અથવા પ્રશ્ન પૂછો…",
-    voiceSubtitle: "કોઈપણ ભારતીય ભાષામાં બોલો અથવા ટાઇપ કરો",
+    voiceSubtitle: "તમારી ભાષામાં બોલો અથવા ટાઇપ કરો",
     speakLabel: "વૉઇસ રેકોર્ડિંગ શરૂ કરો",
     stopLabel: "રેકોર્ડિંગ રોકો",
     listeningStatus: "સાંભળી રહ્યું છે…",
@@ -2123,7 +2126,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "રસીદ ચકાસો",
     receiptReviewHint: "સાચવતા પહેલાં કુલ રકમ અને વિગતો તપાસો.",
     receiptDocLangLabel: "બિલ ભાષા",
-    receiptDocLangAuto: "ઓટો બિલ",
+    receiptDocLangAuto: "બિલ ભાષા આપમેળે ઓળખો",
     confirmExpense: "ખર્ચ પુષ્ટિ કરો",
     confirmAnyway: "છતાં સાચવો",
     confirmingExpense: "સાચવી રહ્યું છે…",
@@ -2212,7 +2215,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "मराठी",
     showEnglish: "इंग्रजी",
     commandPlaceholder: "खर्च लिहा किंवा प्रश्न विचारा…",
-    voiceSubtitle: "कोणत्याही भारतीय भाषेत बोला किंवा टाइप करा",
+    voiceSubtitle: "तुमच्या भाषेत बोला किंवा टाइप करा",
     speakLabel: "आवाज रेकॉर्डिंग सुरू करा",
     stopLabel: "रेकॉर्डिंग थांबवा",
     listeningStatus: "ऐकत आहे…",
@@ -2347,7 +2350,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "पावती तपासा",
     receiptReviewHint: "सेव्ह करण्यापूर्वी एकूण रक्कम आणि तपशील तपासा.",
     receiptDocLangLabel: "बिलाची भाषा",
-    receiptDocLangAuto: "ऑटो बिल",
+    receiptDocLangAuto: "बिल भाषा आपोआप ओळखा",
     confirmExpense: "खर्च निश्चित करा",
     confirmAnyway: "तरीही सेव्ह करा",
     confirmingExpense: "सेव्ह होत आहे…",
@@ -2436,7 +2439,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "ਪੰਜਾਬੀ",
     showEnglish: "ਅੰਗਰੇਜ਼ੀ",
     commandPlaceholder: "ਖਰਚ ਲਿਖੋ ਜਾਂ ਸਵਾਲ ਪੁੱਛੋ…",
-    voiceSubtitle: "ਕਿਸੇ ਵੀ ਭਾਰਤੀ ਭਾਸ਼ਾ ਵਿੱਚ ਬੋਲੋ ਜਾਂ ਟਾਈਪ ਕਰੋ",
+    voiceSubtitle: "ਆਪਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਬੋਲੋ ਜਾਂ ਟਾਈਪ ਕਰੋ",
     speakLabel: "ਆਵਾਜ਼ ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਕਰੋ",
     stopLabel: "ਰਿਕਾਰਡਿੰਗ ਰੋਕੋ",
     listeningStatus: "ਸੁਣ ਰਿਹਾ ਹੈ…",
@@ -2571,7 +2574,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "ਰਸੀਦ ਜਾਂਚੋ",
     receiptReviewHint: "ਸੇਵ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਕੁੱਲ ਰਕਮ ਅਤੇ ਵੇਰਵੇ ਜਾਂਚ ਲਓ।",
     receiptDocLangLabel: "ਬਿੱਲ ਭਾਸ਼ਾ",
-    receiptDocLangAuto: "ਆਟੋ ਬਿੱਲ",
+    receiptDocLangAuto: "ਬਿੱਲ ਭਾਸ਼ਾ ਆਪਣੇ-ਆਪ ਪਛਾਣੋ",
     confirmExpense: "ਖਰਚ ਪੱਕਾ ਕਰੋ",
     confirmAnyway: "ਫਿਰ ਵੀ ਸੇਵ ਕਰੋ",
     confirmingExpense: "ਸੇਵ ਹੋ ਰਿਹਾ ਹੈ…",
@@ -2660,7 +2663,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     showOriginal: "ଓଡ଼ିଆ",
     showEnglish: "ଇଂରାଜୀ",
     commandPlaceholder: "ଖର୍ଚ୍ଚ ଲେଖନ୍ତୁ କିମ୍ବା ପ୍ରଶ୍ନ ପଚାରନ୍ତୁ…",
-    voiceSubtitle: "ଯେକୌଣସି ଭାରତୀୟ ଭାଷାରେ କୁହନ୍ତୁ କିମ୍ବା ଟାଇପ୍ କରନ୍ତୁ",
+    voiceSubtitle: "ଆପଣଙ୍କ ଭାଷାରେ କୁହନ୍ତୁ କିମ୍ବା ଟାଇପ୍ କରନ୍ତୁ",
     speakLabel: "ଭଏସ୍ ରେକର୍ଡିଂ ଆରମ୍ଭ କରନ୍ତୁ",
     stopLabel: "ରେକର୍ଡିଂ ବନ୍ଦ କରନ୍ତୁ",
     listeningStatus: "ଶୁଣୁଛି…",
@@ -2795,7 +2798,7 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     receiptReviewTitle: "ରସିଦ୍ ଯାଞ୍ଚ କରନ୍ତୁ",
     receiptReviewHint: "ସେଭ୍ କରିବା ପୂର୍ବରୁ ମୋଟ ରାଶି ଓ ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।",
     receiptDocLangLabel: "ବିଲ୍ ଭାଷା",
-    receiptDocLangAuto: "ଅଟୋ ବିଲ୍",
+    receiptDocLangAuto: "ବିଲ୍ ଭାଷା ସ୍ୱୟଂ ଚିହ୍ନଟ",
     confirmExpense: "ଖର୍ଚ୍ଚ ନିଶ୍ଚିତ କରନ୍ତୁ",
     confirmAnyway: "ତଥାପି ସେଭ୍ କରନ୍ତୁ",
     confirmingExpense: "ସେଭ୍ ହେଉଛି…",
@@ -2851,6 +2854,20 @@ export const UI_COPY: Record<LanguageCode, UICopy> = {
     footerPrivacyNotice: "ଭଏସ୍, ରସିଦ୍ ଏବଂ AI ପ୍ରଶ୍ନ ପ୍ରକ୍ରିୟାକରଣ ପାଇଁ Sarvam AI କୁ ପଠାଯାଏ।",
     retryAfterHint: (seconds: number) => `${seconds} ସେକେଣ୍ଡ ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।`,
   },
+};
+
+export const UI_COPY: Record<LanguageCode, UICopy> = {
+  "en-IN": { ...BASE_UI_COPY["en-IN"], ...PHASE10_COPY["en-IN"] },
+  "hi-IN": { ...BASE_UI_COPY["hi-IN"], ...PHASE10_COPY["hi-IN"] },
+  "te-IN": { ...BASE_UI_COPY["te-IN"], ...PHASE10_COPY["te-IN"] },
+  "ta-IN": { ...BASE_UI_COPY["ta-IN"], ...PHASE10_COPY["ta-IN"] },
+  "kn-IN": { ...BASE_UI_COPY["kn-IN"], ...PHASE10_COPY["kn-IN"] },
+  "ml-IN": { ...BASE_UI_COPY["ml-IN"], ...PHASE10_COPY["ml-IN"] },
+  "bn-IN": { ...BASE_UI_COPY["bn-IN"], ...PHASE10_COPY["bn-IN"] },
+  "gu-IN": { ...BASE_UI_COPY["gu-IN"], ...PHASE10_COPY["gu-IN"] },
+  "mr-IN": { ...BASE_UI_COPY["mr-IN"], ...PHASE10_COPY["mr-IN"] },
+  "pa-IN": { ...BASE_UI_COPY["pa-IN"], ...PHASE10_COPY["pa-IN"] },
+  "od-IN": { ...BASE_UI_COPY["od-IN"], ...PHASE10_COPY["od-IN"] },
 };
 
 type DemoNoteKey =

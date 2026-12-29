@@ -1,32 +1,46 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { CheckCircle2, Clock, Loader2, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Eye,
+  EyeOff,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react";
 import { toast } from "sonner";
+import {
+  computeLocalAffordability,
+  computeSliderMax,
+} from "../lib/affordability";
 import { formatClientError, runImpulseCheck } from "../lib/api";
 import { UI_COPY } from "../lib/i18n";
 import { LANGUAGES, formatINR, parseLocalizedNumber } from "../lib/languages";
-import type { ResolvedTheme } from "../lib/theme";
+import { MASKED_AMOUNT, maskMoney } from "../lib/preferences";
 import type { ImpulseCheckResponse, LanguageCode } from "../lib/types";
 import { PipelineDisclosure } from "./PipelineDisclosure";
-import { SpotlightCard } from "./SpotlightCard";
 
 interface ImpulseOracleProps {
   language: LanguageCode;
   remainingBudget: number;
   daysRemaining?: number;
-  theme: ResolvedTheme;
+  privacyMode: boolean;
+  reducedAnimation: boolean;
   dataRevision: number;
   resetKey?: number;
 }
 
-const GAUGE_WAVE_DELAYS = [0.2, 0.225, 0.248, 0.268, 0.286, 0.302, 0.316, 0.328, 0.338, 0.346];
+const GAUGE_WAVE_DELAYS = [0.08, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26];
 const EASE_OUT_STRONG = [0.23, 1, 0.32, 1] as const;
 
 export function ImpulseOracle({
   language,
   remainingBudget,
   daysRemaining = 1,
-  theme,
+  privacyMode,
+  reducedAnimation,
   dataRevision,
   resetKey = 0,
 }: ImpulseOracleProps) {
@@ -35,8 +49,13 @@ export function ImpulseOracle({
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ImpulseCheckResponse | null>(null);
   const [resultRevision, setResultRevision] = useState<number>(dataRevision);
+  const [revealPrivateReason, setRevealPrivateReason] = useState(false);
   const inFlightRef = useRef(false);
-  const prefersReduced = Boolean(useReducedMotion());
+  const prefersReduced = Boolean(useReducedMotion()) || reducedAnimation;
+
+  useEffect(() => {
+    setRevealPrivateReason(false);
+  }, [privacyMode, result]);
 
   useEffect(() => {
     if (resetKey === 0) return;
@@ -47,6 +66,22 @@ export function ImpulseOracle({
 
   const copy = UI_COPY[language] ?? UI_COPY["en-IN"];
   const numericPrice = parseLocalizedNumber(price);
+  const sliderMax = useMemo(() => computeSliderMax(remainingBudget), [remainingBudget]);
+  const sliderValue =
+    Number.isFinite(numericPrice) && numericPrice > 0
+      ? Math.min(sliderMax, Math.max(50, Math.round(numericPrice)))
+      : Math.min(sliderMax, 2500);
+
+  // Instant local affordability projection — ZERO paid Sarvam calls while typing or dragging slider!
+  const previewPrice = Number.isFinite(numericPrice) && numericPrice > 0 ? numericPrice : 0;
+  const localPreview = useMemo(
+    () =>
+      previewPrice > 0
+        ? computeLocalAffordability(previewPrice, remainingBudget, daysRemaining)
+        : null,
+    [previewPrice, remainingBudget, daysRemaining]
+  );
+
   const canSubmit =
     item.trim().length > 0 && Number.isFinite(numericPrice) && numericPrice > 0;
   const isStale = result !== null && resultRevision !== dataRevision;
@@ -54,7 +89,6 @@ export function ImpulseOracle({
   const priorLangNative =
     LANGUAGES.find((l) => l.code === result?.language)?.native ?? result?.language ?? "";
 
-  // Localized item labels used for both visible input and actual submitted request
   const presets = [
     { key: "coffee", label: copy.presetCoffee, price: 220 },
     { key: "shoes", label: copy.presetShoes, price: 5499 },
@@ -62,25 +96,35 @@ export function ImpulseOracle({
   ];
 
   async function evaluate(nextItem: string, nextPrice: number) {
-    if (inFlightRef.current || !nextItem.trim() || !Number.isFinite(nextPrice) || nextPrice <= 0) {
+    if (
+      inFlightRef.current ||
+      !nextItem.trim() ||
+      !Number.isFinite(nextPrice) ||
+      nextPrice <= 0
+    ) {
       return;
     }
     inFlightRef.current = true;
     setLoading(true);
     const snapshotRevision = dataRevision;
     const toastId = toast.loading(copy.checking, {
-      description: `${nextItem.trim()} · ${formatINR(nextPrice)}`,
+      description: privacyMode
+        ? nextItem.trim()
+        : `${nextItem.trim()} · ${formatINR(nextPrice)}`,
     });
     try {
       const data = await runImpulseCheck(nextItem.trim(), nextPrice, language);
       setResult(data);
       setResultRevision(snapshotRevision);
+      setRevealPrivateReason(false);
       const pct = Math.round(data.top_probability * 100);
       const verdictKey = data.verdict.toUpperCase() as "BUY" | "WAIT" | "SKIP";
       const localizedVerdict = copy.verdicts[verdictKey] ?? data.verdict;
       toast.success(`${localizedVerdict} (${pct}%)`, {
         id: toastId,
-        description: `${data.score.toFixed(1)}/10 · ${formatINR(data.remaining_after)} ${copy.leftLabel}`,
+        description: privacyMode
+          ? `${data.score.toFixed(1)}/10`
+          : `${data.score.toFixed(1)}/10 · ${formatINR(data.remaining_after)} ${copy.leftLabel}`,
       });
     } catch (err) {
       toast.error(formatClientError(err, language), {
@@ -98,6 +142,10 @@ export function ImpulseOracle({
     evaluate(item, numericPrice);
   }
 
+  function handleSliderChange(nextVal: number) {
+    setPrice(String(nextVal));
+  }
+
   const verdict = result?.verdict?.toUpperCase() as "BUY" | "WAIT" | "SKIP" | undefined;
 
   const verdictStyle =
@@ -105,36 +153,27 @@ export function ImpulseOracle({
       ? {
           border: "border-[var(--accent-sage-border)]",
           tint: "bg-[var(--accent-sage-soft)]",
-          glow:
-            "radial-gradient(280px circle at 18% 0%, var(--accent-sage-soft), transparent 70%)",
           badge:
-            "border-[var(--accent-sage-border)] bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]",
+            "border-[var(--accent-sage-border)] bg-[var(--bg-surface)] text-[var(--accent-sage)]",
           gaugeActive: "bg-[var(--accent-sage)]",
           Icon: CheckCircle2,
-          tone: "sage" as const,
         }
       : verdict === "WAIT"
       ? {
           border: "border-[var(--accent-ochre-border)]",
           tint: "bg-[var(--accent-ochre-soft)]",
-          glow:
-            "radial-gradient(280px circle at 18% 0%, var(--accent-ochre-soft), transparent 70%)",
           badge:
-            "border-[var(--accent-ochre-border)] bg-[var(--accent-ochre-soft)] text-[var(--accent-ochre-text)]",
+            "border-[var(--accent-ochre-border)] bg-[var(--bg-surface)] text-[var(--accent-ochre-text)]",
           gaugeActive: "bg-[var(--accent-ochre)]",
           Icon: Clock,
-          tone: "ochre" as const,
         }
       : {
           border: "border-[var(--accent-terracotta-border)]",
           tint: "bg-[var(--accent-terracotta-soft)]",
-          glow:
-            "radial-gradient(280px circle at 18% 0%, var(--accent-terracotta-soft), transparent 70%)",
           badge:
-            "border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta-text)]",
+            "border-[var(--accent-terracotta-border)] bg-[var(--bg-surface)] text-[var(--accent-terracotta-text)]",
           gaugeActive: "bg-[var(--accent-terracotta)]",
           Icon: ShieldAlert,
-          tone: "terracotta" as const,
         };
 
   const buyPct = Math.round((result?.probabilities?.BUY ?? 0) * 100);
@@ -142,7 +181,6 @@ export function ImpulseOracle({
   const skipPct = Math.round((result?.probabilities?.SKIP ?? 0) * 100);
   const filledSegments = result ? Math.round(result.score) : 0;
 
-  // Explicit semantic status label — zero artificial 999% values
   const budgetShareLabel = result
     ? result.budget_percent !== null && result.budget_percent !== undefined
       ? `${result.budget_percent}% ${copy.ofLeftLabel}`
@@ -151,35 +189,42 @@ export function ImpulseOracle({
       : copy.alreadyOverBudget
     : "";
 
-  const budgetHint = `${formatINR(remainingBudget)} ${copy.leftLabel}`;
+  const previewBarPct = localPreview
+    ? localPreview.shareOfRemainingPct !== null
+      ? Math.min(100, Math.max(2, localPreview.shareOfRemainingPct))
+      : 100
+    : 0;
+  const previewBarTone =
+    localPreview?.band === "exceeds"
+      ? "bg-[var(--accent-terracotta)]"
+      : localPreview?.band === "tight"
+      ? "bg-[var(--accent-ochre)]"
+      : "bg-[var(--accent-sage)]";
 
   return (
-    <SpotlightCard
-      as="section"
-      ariaLabel={copy.impulseTitle}
-      theme={theme}
-      tiltMax={2.4}
-      spotlightTone={verdict ? verdictStyle.tone : "ochre"}
-      className="h-full"
-      innerClassName="flex flex-col justify-between border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
+    <section
+      aria-label={copy.impulseTitle}
+      className="flex h-full flex-col justify-between rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6"
       style={{ boxShadow: "var(--shadow-card)" }}
     >
-      <div className="relative z-10 flex flex-1 flex-col">
-        <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-1 flex-col">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="font-editorial text-[23px] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
+            <h2 className="font-editorial text-[22px] font-medium tracking-[-0.02em] text-[var(--text-primary)] sm:text-[23px]">
               {copy.impulseTitle}
             </h2>
             <p className="mt-1 text-[13.5px] leading-[1.5] text-[var(--text-secondary)]">
               {copy.impulseSubtitle}
             </p>
           </div>
-          <span className="sr-only">{budgetHint}</span>
+          <span className="tabular-nums-strict font-mono text-[13px] font-medium text-[var(--text-tertiary)]">
+            {maskMoney(formatINR(remainingBudget), privacyMode)} {copy.leftLabel}
+          </span>
         </div>
 
-        {/* Input Form — Flush-Aligned Inputs, Tactile Chips, Full-Width Primary CTA */}
-        <form onSubmit={handleSubmit} className="mt-5 flex flex-1 flex-col justify-between gap-3.5">
-          <div className="space-y-3">
+        {/* Affordability Simulator Form */}
+        <form onSubmit={handleSubmit} className="mt-5 flex flex-1 flex-col justify-between gap-4">
+          <div className="space-y-3.5">
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
               <div className="sm:col-span-7">
                 <label htmlFor="impulse-item-input" className="sr-only">
@@ -191,7 +236,7 @@ export function ImpulseOracle({
                   placeholder={copy.itemPlaceholder}
                   value={item}
                   onChange={(e) => setItem(e.target.value)}
-                  className="h-11 w-full rounded-[12px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3.5 text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none transition-colors duration-150 focus-visible:border-[var(--accent-sage)] sm:text-[14px]"
+                  className="h-11 w-full rounded-[12px] border border-[var(--border-input)] bg-[var(--bg-canvas)] px-3.5 text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none transition-colors duration-150 focus-visible:border-[var(--accent-brand)] sm:text-[14px]"
                 />
               </div>
 
@@ -212,12 +257,104 @@ export function ImpulseOracle({
                   placeholder={copy.pricePlaceholder}
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
-                  className="tabular-nums-strict h-11 w-full rounded-[12px] border border-[var(--border-input)] bg-[var(--bg-canvas)] pl-7 pr-3.5 font-mono text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none transition-colors duration-150 focus-visible:border-[var(--accent-sage)] sm:text-[14px]"
+                  className="tabular-nums-strict h-11 w-full rounded-[12px] border border-[var(--border-input)] bg-[var(--bg-canvas)] pl-7 pr-3.5 font-mono text-base text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none transition-colors duration-150 focus-visible:border-[var(--accent-brand)] sm:text-[14px]"
                 />
               </div>
             </div>
 
-            {/* Tactile Lifted Preset Chips */}
+            {/* Synchronized Accessible Price Slider (Local Preview Only — Zero Paid API Calls on Drag) */}
+            <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/65 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-2 text-[13px]">
+                <label
+                  htmlFor="impulse-price-slider"
+                  className="font-medium text-[var(--text-secondary)]"
+                >
+                  {copy.priceSliderLabel}
+                </label>
+                <span className="tabular-nums-strict font-mono font-semibold text-[var(--text-primary)]">
+                  {maskMoney(formatINR(previewPrice > 0 ? previewPrice : sliderValue), privacyMode)}
+                </span>
+              </div>
+              <input
+                id="impulse-price-slider"
+                type="range"
+                min={50}
+                max={sliderMax}
+                step={50}
+                value={sliderValue}
+                onChange={(e) => handleSliderChange(Number(e.target.value))}
+                aria-valuetext={privacyMode ? MASKED_AMOUNT : formatINR(sliderValue)}
+                className="hisab-slider mt-2.5"
+              />
+              <div className="tabular-nums-strict mt-1.5 flex items-center justify-between font-mono text-[12px] text-[var(--text-tertiary)]">
+                <span>{maskMoney("₹50", privacyMode)}</span>
+                <span>{maskMoney(formatINR(sliderMax), privacyMode)}</span>
+              </div>
+
+              {/* Coherent Split Before / After Live Local Impact Preview */}
+              {localPreview && (
+                <div className="mt-3 border-t border-[var(--border-hairline)] pt-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${previewBarTone}`}
+                        aria-hidden="true"
+                      />
+                      <span>{copy.livePreviewTag}</span>
+                    </span>
+                    <span className="tabular-nums-strict font-mono text-[var(--text-secondary)]">
+                      {localPreview.shareOfRemainingPct !== null
+                        ? `${localPreview.shareOfRemainingPct}% ${copy.ofLeftLabel}`
+                        : copy.budgetExhausted}
+                    </span>
+                  </div>
+
+                  {/* Single Coherent Before-vs-After Impact Bar */}
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]">
+                    <div
+                      className={`h-full rounded-full transition-[width,background-color] duration-150 ${previewBarTone}`}
+                      style={{ width: `${previewBarPct}%` }}
+                    />
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-2 gap-2.5 text-[12.5px]">
+                    <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
+                      <div className="text-[12px] text-[var(--text-tertiary)]">
+                        {copy.beforePurchaseLabel}
+                      </div>
+                      <div className="tabular-nums-strict mt-0.5 font-mono text-[14px] font-semibold text-[var(--text-primary)]">
+                        {maskMoney(formatINR(localPreview.remainingBefore), privacyMode)}
+                      </div>
+                      <div className="tabular-nums-strict text-[12px] text-[var(--text-tertiary)]">
+                        {maskMoney(formatINR(localPreview.dailyBefore), privacyMode)}/d
+                      </div>
+                    </div>
+
+                    <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
+                      <div className="text-[12px] text-[var(--text-tertiary)]">
+                        {copy.afterShortLabel}
+                      </div>
+                      <div
+                        className={`tabular-nums-strict mt-0.5 font-mono text-[14px] font-semibold ${
+                          localPreview.remainingAfter < 0
+                            ? "text-[var(--accent-terracotta-text)]"
+                            : "text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {maskMoney(formatINR(localPreview.remainingAfter), privacyMode)}
+                      </div>
+                      <div className="tabular-nums-strict text-[12px] text-[var(--text-tertiary)]">
+                        {localPreview.remainingAfter > 0
+                          ? `${maskMoney(formatINR(localPreview.dailyAfter), privacyMode)}/d`
+                          : copy.overBudget}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Localized Preset Examples */}
             <div className="flex flex-wrap gap-2">
               {presets.map((p) => (
                 <button
@@ -229,9 +366,9 @@ export function ImpulseOracle({
                     setPrice(String(p.price));
                     evaluate(p.label, p.price);
                   }}
-                  className="chip-lift pressable rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-45"
+                  className="chip-lift pressable rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-45"
                 >
-                  {p.label} {formatINR(p.price)}
+                  {p.label} {maskMoney(formatINR(p.price), privacyMode)}
                 </button>
               ))}
             </div>
@@ -240,7 +377,7 @@ export function ImpulseOracle({
           <button
             type="submit"
             disabled={!canSubmit || loading}
-            className="pressable inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[var(--btn-primary-bg)] px-5 text-[13.5px] font-semibold text-[var(--btn-primary-fg)] hover:bg-[var(--btn-primary-bg-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="pressable inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[var(--btn-primary-bg)] px-5 text-[13.5px] font-semibold text-[var(--btn-primary-fg)] hover:bg-[var(--btn-primary-bg-hover)] disabled:cursor-not-allowed disabled:border disabled:border-[var(--border-hairline)] disabled:bg-[var(--bg-subtle)] disabled:text-[var(--text-tertiary)] disabled:opacity-100"
           >
             {loading ? (
               <>
@@ -257,38 +394,28 @@ export function ImpulseOracle({
         </form>
       </div>
 
-      {/* Smooth 3D Card Flip Verdict Reveal */}
-      <div className="relative z-10 [perspective:1200px]" aria-live="polite">
+      {/* Genuine Sarvam Prism + 105B Financial Recommendation */}
+      <div aria-live="polite">
         <AnimatePresence mode="wait">
           {result && verdict && (
             <motion.div
               key={`${result.item}-${result.price}-${result.verdict}-${result.language}-${resultRevision}`}
-              initial={
-                prefersReduced
-                  ? { opacity: 0 }
-                  : { rotateY: -82, opacity: 0, scale: 0.96 }
-              }
-              animate={{ rotateY: 0, opacity: 1, scale: 1 }}
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={
                 prefersReduced
                   ? { opacity: 0 }
-                  : { rotateY: 45, opacity: 0, scale: 0.96, transition: { duration: 0.18 } }
+                  : { opacity: 0, y: -6, transition: { duration: 0.16 } }
               }
               transition={
                 prefersReduced
-                  ? { duration: 0.2 }
-                  : { type: "spring", bounce: 0, duration: 0.54 }
+                  ? { duration: 0.15 }
+                  : { type: "spring", bounce: 0, duration: 0.34 }
               }
-              style={{
-                transformStyle: "preserve-3d",
-                backfaceVisibility: "hidden",
-                backgroundImage: verdictStyle.glow,
-              }}
               className={`relative mt-5 overflow-hidden rounded-[16px] border p-4 ${verdictStyle.border} ${verdictStyle.tint}`}
             >
-              {/* Outdated or Prior-Language Verdict Notice */}
               {(isStale || isPriorLanguage) && (
-                <div className="mb-3 flex items-center justify-between gap-2 rounded-[10px] border border-[var(--accent-ochre-border)] bg-[var(--bg-surface)]/85 px-3 py-1.5 text-[11.5px] font-medium text-[var(--accent-ochre-text)]">
+                <div className="mb-3 flex items-center justify-between gap-2 rounded-[10px] border border-[var(--accent-ochre-border)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--accent-ochre-text)]">
                   <span>
                     {isStale
                       ? copy.staleVerdictTag
@@ -311,17 +438,22 @@ export function ImpulseOracle({
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-semibold tracking-[0.02em] ${verdictStyle.badge}`}
                   >
-                    <verdictStyle.Icon className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+                    <verdictStyle.Icon
+                      className="h-3.5 w-3.5"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
                     {copy.verdicts[verdict] ?? verdict}
                   </span>
                   <span className="tabular-nums-strict font-mono text-[12.5px] font-medium text-[var(--text-primary)]">
                     {Math.round(result.top_probability * 100)}% {copy.probabilityLabel}
                   </span>
-                  {typeof result.confidence === "number" && Number.isFinite(result.confidence) && (
-                    <span className="tabular-nums-strict font-mono text-[11.5px] text-[var(--text-secondary)]">
-                      · {Math.round(result.confidence * 100)}% {copy.confidenceLabel}
-                    </span>
-                  )}
+                  {typeof result.confidence === "number" &&
+                    Number.isFinite(result.confidence) && (
+                      <span className="tabular-nums-strict font-mono text-[11.5px] text-[var(--text-secondary)]">
+                        · {Math.round(result.confidence * 100)}% {copy.confidenceLabel}
+                      </span>
+                    )}
                 </div>
 
                 <span className="tabular-nums-strict font-mono text-[12px] text-[var(--text-secondary)]">
@@ -329,12 +461,12 @@ export function ImpulseOracle({
                 </span>
               </div>
 
-              {/* Calibrated 3-way Probability Bar (color + icon cues for WCAG 1.4.1) */}
+              {/* Calibrated 3-Way Prism Probability Distribution */}
               <div className="mt-3.5">
                 <div
                   role="img"
                   aria-label={`${copy.verdicts.BUY} ${buyPct}%, ${copy.verdicts.WAIT} ${waitPct}%, ${copy.verdicts.SKIP} ${skipPct}%`}
-                  className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]"
+                  className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface)]"
                 >
                   <motion.div
                     initial={prefersReduced ? false : { scaleX: 0 }}
@@ -342,7 +474,7 @@ export function ImpulseOracle({
                     transition={
                       prefersReduced
                         ? { duration: 0 }
-                        : { delay: 0.14, duration: 0.42, ease: EASE_OUT_STRONG }
+                        : { delay: 0.08, duration: 0.36, ease: EASE_OUT_STRONG }
                     }
                     style={{ width: `${buyPct}%`, transformOrigin: "left" }}
                     className="h-full bg-[var(--accent-sage)]"
@@ -353,7 +485,7 @@ export function ImpulseOracle({
                     transition={
                       prefersReduced
                         ? { duration: 0 }
-                        : { delay: 0.17, duration: 0.42, ease: EASE_OUT_STRONG }
+                        : { delay: 0.11, duration: 0.36, ease: EASE_OUT_STRONG }
                     }
                     style={{ width: `${waitPct}%`, transformOrigin: "left" }}
                     className="h-full bg-[var(--accent-ochre)]"
@@ -364,7 +496,7 @@ export function ImpulseOracle({
                     transition={
                       prefersReduced
                         ? { duration: 0 }
-                        : { delay: 0.2, duration: 0.42, ease: EASE_OUT_STRONG }
+                        : { delay: 0.14, duration: 0.36, ease: EASE_OUT_STRONG }
                     }
                     style={{ width: `${skipPct}%`, transformOrigin: "left" }}
                     className="h-full bg-[var(--accent-terracotta)]"
@@ -372,24 +504,38 @@ export function ImpulseOracle({
                 </div>
                 <div className="tabular-nums-strict mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11.5px] text-[var(--text-secondary)]">
                   <span className="inline-flex items-center gap-1">
-                    <CheckCircle2 className="h-3 w-3 shrink-0 text-[var(--accent-sage)]" strokeWidth={2.2} aria-hidden="true" />
+                    <CheckCircle2
+                      className="h-3 w-3 shrink-0 text-[var(--accent-sage)]"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
                     {copy.verdicts.BUY} {buyPct}%
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3 w-3 shrink-0 text-[var(--accent-ochre-text)]" strokeWidth={2.2} aria-hidden="true" />
+                    <Clock
+                      className="h-3 w-3 shrink-0 text-[var(--accent-ochre-text)]"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
                     {copy.verdicts.WAIT} {waitPct}%
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <ShieldAlert className="h-3 w-3 shrink-0 text-[var(--accent-terracotta-text)]" strokeWidth={2.2} aria-hidden="true" />
+                    <ShieldAlert
+                      className="h-3 w-3 shrink-0 text-[var(--accent-terracotta-text)]"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
                     {copy.verdicts.SKIP} {skipPct}%
                   </span>
                 </div>
               </div>
 
-              {/* 1-10 Budget Impact Gauge Wave */}
+              {/* 1–10 Impact Gauge */}
               <div className="mt-3.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
                 <div className="flex items-center justify-between text-[12px]">
-                  <span className="text-[var(--text-secondary)]">{copy.budgetImpactLabel}</span>
+                  <span className="text-[var(--text-secondary)]">
+                    {copy.budgetImpactLabel}
+                  </span>
                   <span className="tabular-nums-strict font-mono font-semibold text-[var(--text-primary)]">
                     {result.score.toFixed(1)} / 10
                   </span>
@@ -400,14 +546,14 @@ export function ImpulseOracle({
                     return (
                       <motion.div
                         key={idx}
-                        initial={prefersReduced ? false : { scaleY: 0.35, opacity: 0.2 }}
+                        initial={prefersReduced ? false : { scaleY: 0.4, opacity: 0.3 }}
                         animate={{ scaleY: 1, opacity: 1 }}
                         transition={
                           prefersReduced
                             ? { duration: 0 }
                             : {
                                 delay: GAUGE_WAVE_DELAYS[idx],
-                                duration: 0.22,
+                                duration: 0.2,
                                 ease: EASE_OUT_STRONG,
                               }
                         }
@@ -420,75 +566,99 @@ export function ImpulseOracle({
                 </div>
               </div>
 
-              {/* Localized reason + Actionable Financial Consequence */}
-              <motion.div
-                initial={prefersReduced ? false : { opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={
-                  prefersReduced
-                    ? { duration: 0 }
-                    : { delay: 0.24, duration: 0.22, ease: EASE_OUT_STRONG }
-                }
-              >
-                <p className="mt-3 text-[13.5px] leading-[1.6] text-[var(--text-primary)]">
-                  {result.reason}
-                </p>
-                {result.translation_fallback && (
-                  <p className="mt-1.5 text-[11.5px] text-[var(--text-tertiary)]">
-                    {copy.translationFallbackNote}
+              {/* Localized Reasoning + Deterministic Consequences */}
+              {privacyMode && !revealPrivateReason ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2.5 text-[12.5px] text-[var(--text-secondary)]">
+                  <span className="inline-flex items-center gap-2">
+                    <EyeOff className="h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" strokeWidth={1.9} aria-hidden="true" />
+                    <span>{copy.privacyHiddenNote}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRevealPrivateReason(true)}
+                    className="pressable inline-flex h-7 items-center gap-1 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent-brand)]"
+                  >
+                    <Eye className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                    <span>{copy.privacyRevealOnce}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-3">
+                  <p className="text-[14px] leading-[1.6] text-[var(--text-primary)]">
+                    {result.reason}
                   </p>
-                )}
-                <div className="mt-2.5 flex flex-col gap-1.5 border-t border-[var(--border-hairline)] pt-2.5 text-[12px] text-[var(--text-secondary)]">
-                  {result.guardrail_applied && (
-                    <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-terracotta-text)]">
-                      <ShieldAlert className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-                      <span>{copy.guardrailNotice}</span>
-                    </div>
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>{copy.afterPurchaseLabel}</span>
-                    <span
-                      className={`tabular-nums-strict font-mono font-semibold ${
-                        result.remaining_after < 0
-                          ? "text-[var(--accent-terracotta-text)]"
-                          : "text-[var(--text-primary)]"
-                      }`}
+                  {privacyMode && (
+                    <button
+                      type="button"
+                      onClick={() => setRevealPrivateReason(false)}
+                      className="pressable mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
-                      {formatINR(result.remaining_after)} {copy.leftLabel}
-                    </span>
+                      <EyeOff className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                      <span>{copy.privacyHideAgain}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {result.translation_fallback && (
+                <p className="mt-1.5 text-[12px] text-[var(--text-tertiary)]">
+                  {copy.translationFallbackNote}
+                </p>
+              )}
+              <div className="mt-2.5 flex flex-col gap-1.5 border-t border-[var(--border-hairline)] pt-2.5 text-[13px] text-[var(--text-secondary)]">
+                {result.guardrail_applied && (
+                  <div className="inline-flex w-fit items-center gap-1.5 rounded-[8px] border border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--accent-terracotta-text)]">
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                    <span>{copy.guardrailNotice}</span>
                   </div>
-                  <div className="tabular-nums-strict flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] font-medium text-[var(--text-secondary)]">
-                    <span>
-                      {typeof result.daily_safe_before === "number" &&
-                      typeof result.daily_safe_after === "number"
-                        ? copy.dailyPaceChange(
-                            formatINR(result.daily_safe_before),
-                            formatINR(result.daily_safe_after)
-                          )
-                        : result.remaining_after > 0
-                        ? copy.newDailyPaceAfter(
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{copy.afterPurchaseLabel}</span>
+                  <span
+                    className={`tabular-nums-strict font-mono font-semibold ${
+                      result.remaining_after < 0
+                        ? "text-[var(--accent-terracotta-text)]"
+                        : "text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {maskMoney(formatINR(result.remaining_after), privacyMode)} {copy.leftLabel}
+                  </span>
+                </div>
+                <div className="tabular-nums-strict flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12.5px] font-medium text-[var(--text-secondary)]">
+                  <span>
+                    {typeof result.daily_safe_before === "number" &&
+                    typeof result.daily_safe_after === "number"
+                      ? copy.dailyPaceChange(
+                          maskMoney(formatINR(result.daily_safe_before), privacyMode),
+                          maskMoney(formatINR(result.daily_safe_after), privacyMode)
+                        )
+                      : result.remaining_after > 0
+                      ? copy.newDailyPaceAfter(
+                          maskMoney(
                             formatINR(
                               Math.round(
                                 result.remaining_after / Math.max(1, daysRemaining)
                               )
-                            )
+                            ),
+                            privacyMode
                           )
-                        : copy.overBudgetBy(formatINR(Math.abs(result.remaining_after)))}
-                    </span>
-                    {typeof result.equivalent_safe_days === "number" &&
-                      Number.isFinite(result.equivalent_safe_days) && (
-                        <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.2 font-mono text-[11px] text-[var(--text-primary)]">
-                          {copy.equivalentSafeDays(result.equivalent_safe_days.toFixed(1))}
-                        </span>
-                      )}
-                  </div>
+                        )
+                      : copy.overBudgetBy(
+                          maskMoney(formatINR(Math.abs(result.remaining_after)), privacyMode)
+                        )}
+                  </span>
+                  {typeof result.equivalent_safe_days === "number" &&
+                    Number.isFinite(result.equivalent_safe_days) && (
+                      <span className="font-mono text-[12px] text-[var(--text-primary)]">
+                        · {copy.equivalentSafeDays(result.equivalent_safe_days.toFixed(1))}
+                      </span>
+                    )}
                 </div>
-                <PipelineDisclosure steps={result.pipeline_trace} language={language} />
-              </motion.div>
+              </div>
+              <PipelineDisclosure steps={result.pipeline_trace} language={language} />
             </motion.div>
           )}
         </AnimatePresence>
       </div>
-    </SpotlightCard>
+    </section>
   );
 }

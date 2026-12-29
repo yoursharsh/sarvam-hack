@@ -1,6 +1,10 @@
 /* HisabVoice Natural Mineral Editorial Dual-Theme Token System
- * Light Mode: "Warm Alabaster" (#F6F3EC canvas, #FFFFFF surface, #1A1816 ink, Forest Sage / Terracotta / Ochre / Slate)
- * Dark Mode:  "Warm Obsidian"  (#0F0E0C canvas, #181613 surface, #F2EDE6 parchment, Luminous Sage / Amber-Gold / Terracotta Coral / Soft Slate)
+ * Light Mode: "Warm Alabaster" (#F6F3EC canvas, #FFFFFF surface, #1A1816 ink)
+ * Dark Mode:  "Warm Obsidian"  (#0D0C0A canvas, #161412 surface, #F2EDE6 parchment)
+ *
+ * Semantic financial colors (--accent-sage, --accent-ochre, --accent-terracotta) remain
+ * fixed across user accent preferences so positive, caution, and danger states stay unambiguous.
+ * User-chosen personalization accents drive --accent-brand* tokens with WCAG AA >= 4.5:1 contrast.
  */
 
 :root {
@@ -14,62 +18,117 @@
   }
 
   /* Surfaces */
-  --bg-canvas: light-dark(#f6f3ec, #0f0e0c);
-  --bg-surface: light-dark(#ffffff, #181613);
-  --bg-subtle: light-dark(#efece4, #211e1a);
-  --bg-hover: light-dark(#e6e1d6, #2a2621);
-  --bg-glass: light-dark(rgba(255, 255, 255, 0.82), rgba(24, 22, 19, 0.84));
-  --bg-glass-strong: light-dark(rgba(255, 255, 255, 0.94), rgba(24, 22, 19, 0.95));
+  --bg-canvas: light-dark(#f6f3ec, #0d0c0a);
+  --bg-surface: light-dark(#ffffff, #161412);
+  --bg-elevated: light-dark(#fbf9f5, #1c1916);
+  --bg-subtle: light-dark(#efeae1, #211e1a);
+  --bg-hover: light-dark(#e6e0d4, #2a2621);
+  --bg-glass: light-dark(rgba(251, 249, 245, 0.86), rgba(22, 20, 18, 0.86));
+  --bg-glass-strong: light-dark(rgba(255, 255, 255, 0.96), rgba(24, 22, 19, 0.96));
+  --bg-paper: light-dark(#ffffff, #201d19);
+  --bg-paper-edge: light-dark(#dcd4c6, #322d26);
 
   /* Typography Ink Ramp (WCAG AA >= 4.5:1 verified on canvas, surface & subtle) */
   --text-primary: light-dark(#1a1816, #f2ede6);
-  --text-secondary: light-dark(#4e4841, #d2cac0);
-  --text-tertiary: light-dark(#615b54, #b6afa5);
+  --text-secondary: light-dark(#4d4740, #d4ccc2);
+  --text-tertiary: light-dark(#615a52, #b4ada3);
 
   /* Structural Hairlines & WCAG 1.4.11 (>= 3:1) Input Boundaries */
-  --border-hairline: light-dark(rgba(26, 24, 22, 0.10), rgba(242, 237, 230, 0.11));
-  --border-strong: light-dark(rgba(26, 24, 22, 0.24), rgba(242, 237, 230, 0.25));
-  --border-input: light-dark(#8b8379, #726b63);
+  --border-hairline: light-dark(rgba(26, 24, 22, 0.09), rgba(242, 237, 230, 0.095));
+  --border-strong: light-dark(rgba(26, 24, 22, 0.22), rgba(242, 237, 230, 0.22));
+  --border-input: light-dark(#877f75, #726b63);
+  --surface-specular: light-dark(rgba(255, 255, 255, 0.8), rgba(255, 248, 238, 0.055));
 
-  /* Mineral Accent Fills & Text-Safe Accents */
+  /* Fixed Semantic Financial Tokens (NEVER altered by personalization accents) */
   --accent-sage: light-dark(#1f5e4b, #52b788);
   --accent-sage-soft: light-dark(rgba(31, 94, 75, 0.1), rgba(82, 183, 136, 0.14));
   --accent-sage-border: light-dark(rgba(31, 94, 75, 0.28), rgba(82, 183, 136, 0.34));
 
-  --accent-terracotta: light-dark(#c85a32, #e06d53);
-  --accent-terracotta-text: light-dark(#a84420, #eb866f);
-  --accent-terracotta-soft: light-dark(rgba(200, 90, 50, 0.1), rgba(224, 109, 83, 0.15));
-  --accent-terracotta-border: light-dark(rgba(200, 90, 50, 0.3), rgba(224, 109, 83, 0.36));
+  --accent-terracotta: light-dark(#c2532d, #e06d53);
+  --accent-terracotta-text: light-dark(#a4401d, #ef8b74);
+  --accent-terracotta-soft: light-dark(rgba(194, 83, 45, 0.1), rgba(224, 109, 83, 0.14));
+  --accent-terracotta-border: light-dark(rgba(194, 83, 45, 0.3), rgba(224, 109, 83, 0.35));
 
-  --accent-ochre: light-dark(#b8860b, #e5a93c);
-  --accent-ochre-text: light-dark(#876100, #ecc066);
-  --accent-ochre-soft: light-dark(rgba(184, 134, 11, 0.11), rgba(229, 169, 60, 0.14));
-  --accent-ochre-border: light-dark(rgba(184, 134, 11, 0.32), rgba(229, 169, 60, 0.36));
+  --accent-ochre: light-dark(#b07d08, #e5a93c);
+  --accent-ochre-text: light-dark(#825b00, #f0c265);
+  --accent-ochre-soft: light-dark(rgba(176, 125, 8, 0.11), rgba(229, 169, 60, 0.14));
+  --accent-ochre-border: light-dark(rgba(176, 125, 8, 0.32), rgba(229, 169, 60, 0.36));
 
-  --accent-slate: light-dark(#4a5d6e, #7d94a6);
-  --accent-slate-soft: light-dark(rgba(74, 93, 110, 0.1), rgba(125, 148, 166, 0.14));
+  --accent-slate: light-dark(#45596a, #7d96aa);
+  --accent-slate-soft: light-dark(rgba(69, 89, 106, 0.1), rgba(125, 150, 170, 0.14));
+
+  /* Personalization Brand Accent (Default: Forest Sage) */
+  --accent-brand: light-dark(#1f5e4b, #52b788);
+  --accent-brand-text: light-dark(#1b5443, #68c99d);
+  --accent-brand-soft: light-dark(rgba(31, 94, 75, 0.10), rgba(82, 183, 136, 0.14));
+  --accent-brand-border: light-dark(rgba(31, 94, 75, 0.30), rgba(82, 183, 136, 0.36));
+  --accent-brand-fg: light-dark(#f8f6f1, #0d1914);
 
   /* Primary High-Contrast Action Buttons */
   --btn-primary-bg: light-dark(#1a1816, #f2ede6);
-  --btn-primary-bg-hover: light-dark(#2f2b27, #e4ddd2);
-  --btn-primary-fg: light-dark(#f6f3ec, #0f0e0c);
+  --btn-primary-bg-hover: light-dark(#2e2a26, #e4ddd2);
+  --btn-primary-fg: light-dark(#f6f3ec, #0d0c0a);
 
-  /* Soft Ambient Elevation (built from light-dark color tokens for valid CSS) */
-  --shadow-color-edge: light-dark(rgba(26, 24, 22, 0.05), rgba(0, 0, 0, 0.36));
-  --shadow-color-soft: light-dark(rgba(26, 24, 22, 0.11), rgba(0, 0, 0, 0.65));
-  --shadow-color-pop: light-dark(rgba(26, 24, 22, 0.18), rgba(0, 0, 0, 0.85));
-  --shadow-card: 0 1px 2px var(--shadow-color-edge), 0 12px 32px -18px var(--shadow-color-soft);
-  --shadow-popover: 0 18px 48px -12px var(--shadow-color-pop), 0 2px 8px var(--shadow-color-edge);
+  /* Physical Material Elevation (Layered ambient + tight contact shadows) */
+  --shadow-color-edge: light-dark(rgba(26, 24, 22, 0.055), rgba(0, 0, 0, 0.42));
+  --shadow-color-soft: light-dark(rgba(26, 24, 22, 0.10), rgba(0, 0, 0, 0.68));
+  --shadow-color-pop: light-dark(rgba(26, 24, 22, 0.18), rgba(0, 0, 0, 0.86));
+  --shadow-card:
+    inset 0 1px 0 var(--surface-specular),
+    0 1px 2px var(--shadow-color-edge),
+    0 10px 28px -18px var(--shadow-color-soft);
+  --shadow-elevated:
+    inset 0 1px 0 var(--surface-specular),
+    0 2px 6px var(--shadow-color-edge),
+    0 18px 42px -18px var(--shadow-color-soft);
+  --shadow-popover:
+    inset 0 1px 0 var(--surface-specular),
+    0 20px 52px -14px var(--shadow-color-pop),
+    0 2px 10px var(--shadow-color-edge);
 
-  /* Receipt Scanner Overlay Tokens (theme-consistent) */
-  --scan-scrim-top: light-dark(rgba(26, 24, 22, 0.24), rgba(15, 14, 12, 0.45));
-  --scan-scrim-mid: light-dark(rgba(31, 94, 75, 0.14), rgba(31, 94, 75, 0.22));
-  --scan-pill-bg: light-dark(rgba(26, 24, 22, 0.88), rgba(15, 14, 12, 0.88));
-  --scan-pill-fg: #b8f1d4;
+  /* Receipt Scanner Overlay Tokens */
+  --scan-scrim-top: light-dark(rgba(26, 24, 22, 0.22), rgba(13, 12, 10, 0.46));
+  --scan-scrim-mid: light-dark(rgba(31, 94, 75, 0.12), rgba(31, 94, 75, 0.2));
+  --scan-pill-bg: light-dark(rgba(26, 24, 22, 0.9), rgba(13, 12, 10, 0.9));
+  --scan-pill-fg: #c2f4da;
 
   /* Motion Curves */
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Personalization Accent Presets — All verified WCAG AA >= 4.5:1 in Light & Dark */
+:root[data-accent="terracotta"] {
+  --accent-brand: light-dark(#a84420, #e57a5c);
+  --accent-brand-text: light-dark(#9a3b19, #ee9277);
+  --accent-brand-soft: light-dark(rgba(168, 68, 32, 0.10), rgba(229, 122, 92, 0.15));
+  --accent-brand-border: light-dark(rgba(168, 68, 32, 0.30), rgba(229, 122, 92, 0.36));
+  --accent-brand-fg: light-dark(#fdf9f6, #1e0d08);
+}
+
+:root[data-accent="amber"] {
+  --accent-brand: light-dark(#8a6100, #e5a93c);
+  --accent-brand-text: light-dark(#7a5500, #f0bc5d);
+  --accent-brand-soft: light-dark(rgba(138, 97, 0, 0.11), rgba(229, 169, 60, 0.15));
+  --accent-brand-border: light-dark(rgba(138, 97, 0, 0.32), rgba(229, 169, 60, 0.38));
+  --accent-brand-fg: light-dark(#fdfbf5, #1c1404);
+}
+
+:root[data-accent="ocean"] {
+  --accent-brand: light-dark(#1b587a, #5ca9d6);
+  --accent-brand-text: light-dark(#164c6a, #78bde4);
+  --accent-brand-soft: light-dark(rgba(27, 88, 122, 0.10), rgba(92, 169, 214, 0.15));
+  --accent-brand-border: light-dark(rgba(27, 88, 122, 0.30), rgba(92, 169, 214, 0.38));
+  --accent-brand-fg: light-dark(#f5fafd, #071620);
+}
+
+:root[data-accent="plum"] {
+  --accent-brand: light-dark(#783354, #d184a8);
+  --accent-brand-text: light-dark(#6b2b49, #df9ebc);
+  --accent-brand-soft: light-dark(rgba(120, 51, 84, 0.10), rgba(209, 132, 168, 0.15));
+  --accent-brand-border: light-dark(rgba(120, 51, 84, 0.30), rgba(209, 132, 168, 0.38));
+  --accent-brand-fg: light-dark(#fcf7fa, #1d0b14);
 }
 
 @theme {
@@ -115,4 +174,5 @@
   --color-terracotta: var(--accent-terracotta);
   --color-ochre: var(--accent-ochre);
   --color-slate: var(--accent-slate);
+  --color-brand: var(--accent-brand);
 }

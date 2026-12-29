@@ -8,6 +8,7 @@ interface VoiceWaveCanvasProps {
   theme: ResolvedTheme;
   audioLevelRef: React.MutableRefObject<number>;
   saveFlyTrigger: number;
+  reducedMotion?: boolean;
   onStreakLand?: () => void;
 }
 
@@ -76,6 +77,7 @@ export function VoiceWaveCanvas({
   theme,
   audioLevelRef,
   saveFlyTrigger,
+  reducedMotion = false,
   onStreakLand,
 }: VoiceWaveCanvasProps) {
   const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -85,7 +87,7 @@ export function VoiceWaveCanvas({
   const gatherUntilRef = useRef<number>(0);
   const onStreakLandRef = useRef(onStreakLand);
 
-  const prefersReduced = Boolean(useReducedMotion());
+  const prefersReduced = Boolean(useReducedMotion()) || reducedMotion;
 
   stageRef.current = stage;
   themeRef.current = theme;
@@ -475,7 +477,7 @@ export function VoiceWaveCanvas({
             "linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.85) 68%, transparent 100%)",
         }}
       >
-        <canvas ref={waveCanvasRef} className="block h-full w-full" />
+        <canvas ref={waveCanvasRef} aria-hidden="true" className="block h-full w-full" />
       </div>
 
       {/* Ephemeral Viewport Comet Canvas (only draws during the 940ms save-to-ledger arc) */}
