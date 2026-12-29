@@ -376,4 +376,4 @@ $env:HISAB_RUN_LIVE_SARVAM_SMOKE="1"
 
 - **Event:** Sarvam AI Year-End Hackathon
 - **Focus:** Multilingual Indian consumer fintech powered by six genuine Sarvam AI integrations (`saaras:v4`, `sarvam-prism`, `sarvam-105b-conversations`, Document AI, `mayura:v1`, and `bulbul:v4-flash`).
-- **Team & Submission Links:** Maintainer repository [`yoursharsh/sarvam-hack`](https://github.com/yoursharsh/sarvam-hack) · Live demo: [https://hisabvoice.pages.dev](https://hisabvoice.pages.dev) (direct: [https://hisabvoice.up.railway.app/](https://hisabvoice.up.railway.app/)) · Demo video link pending prior to final submission.
+- **Team & Submission Links:** Maintainer repository [`yoursharsh/sarvam-hack`](https://github.com/yoursharsh/sarvam-hack) · Live demo: [https://hisabvoice.pages.dev](https://hisabvoice.pages.dev) (direct: [https://hisabvoice.up.railway.app/](https://hisabvoice.up.railway.app/)) · 
