@@ -2,7 +2,9 @@
 
 A multilingual, voice-first Indian personal finance companion that records expenses, scans GST receipts, evaluates impulse purchases, answers spending questions with deterministic ledger math, and delivers spoken financial coaching across **11 languages** using **six Sarvam AI products**.
 
-> **Submission links:** Live deployment URL and demo video link will be added once published for final hackathon submission.
+> **Try HisabVoice Live:** [**https://hisabvoice.pages.dev**](https://hisabvoice.pages.dev) *(redirects to direct app URL: [https://hisabvoice.up.railway.app/](https://hisabvoice.up.railway.app/))*
+>
+> **Demo Video:** Pending final recording upload prior to hackathon submission.
 
 ---
 
@@ -293,12 +295,15 @@ docker run --rm -p 8000:8000 --env-file .env -v hisab-data:/data hisabvoice:loca
 
 ## Deployment Architecture
 
-HisabVoice is structured for a **single-container HTTPS deployment** (such as **Render Web Service with a Persistent Disk**, **Fly.io** with a volume, or **Railway** with a volume):
+HisabVoice is live as a **single-container HTTPS deployment** on Railway (Singapore region) with a persistent `/data` SQLite volume, fronted by a free Cloudflare Pages short-link redirect:
 
+- **Primary live demo URL:** [https://hisabvoice.pages.dev](https://hisabvoice.pages.dev) *(Cloudflare Pages static HTTP `302` redirect)*
+- **Direct application URL:** [https://hisabvoice.up.railway.app/](https://hisabvoice.up.railway.app/)
 - **Single origin:** FastAPI serves `frontend/dist` at `/`, immutable hashed assets at `/assets/*` (`Cache-Control: public, max-age=31536000, immutable`), SPA HTML with `Cache-Control: no-cache, must-revalidate` + strict `Content-Security-Policy` (`script-src 'self'`), and `/api/*` with `Cache-Control: no-store, private` + `Vary: Cookie`. Unknown `/api/*` paths always return JSON `404 NOT_FOUND` rather than `index.html`.
-- **HTTPS requirement:** Browser microphone capture (`getUserMedia`) and `Secure` session cookies require HTTPS in public deployments (provided automatically by the hosting platform's TLS reverse proxy with `HISAB_TRUST_PROXY=1`).
+- **HTTPS requirement:** Browser microphone capture (`getUserMedia`) and `Secure` session cookies require HTTPS in public deployments (provided automatically by Railway's TLS reverse proxy with `HISAB_TRUST_PROXY=1`).
 - **Single-worker constraint:** `backend/run_prod.py` intentionally runs `workers=1` because SQLite WAL writes and in-memory rate-limiting, concurrency gates, idempotency guards, and Voice Coach caching are process-local.
-- **Health & timeout configuration:** Point liveness checks to `GET /api/health` and readiness checks to `GET /api/ready` (neither triggers paid Sarvam API calls). Configure platform proxy request timeouts to **`>=100s`** so multi-page Document AI scans (85s server deadline) are not cut off early.
+- **Health & timeout configuration:** Liveness checks point to `GET /api/health` and readiness checks to `GET /api/ready` (neither triggers paid Sarvam API calls). Platform request timeouts should be `>=100s` so multi-page Document AI scans (85s server deadline) are not cut off early.
+- **Free-tier hosting notice:** The public demo runs on Railway's included Trial credits (`500 MB` persistent `/data` volume, automatic suspension rather than overage billing when trial credits or the 30-day window expire) and Cloudflare Pages' free static tier. Cold starts or brief wake-up pauses may occur during periods of inactivity.
 
 ---
 
@@ -371,4 +376,4 @@ $env:HISAB_RUN_LIVE_SARVAM_SMOKE="1"
 
 - **Event:** Sarvam AI Year-End Hackathon
 - **Focus:** Multilingual Indian consumer fintech powered by six genuine Sarvam AI integrations (`saaras:v4`, `sarvam-prism`, `sarvam-105b-conversations`, Document AI, `mayura:v1`, and `bulbul:v4-flash`).
-- **Team & Submission Links:** Maintainer repository [`yoursharsh/sarvam-hack`](https://github.com/yoursharsh/sarvam-hack); additional team member credits, live URL, and demo video links can be added prior to final submission.
+- **Team & Submission Links:** Maintainer repository [`yoursharsh/sarvam-hack`](https://github.com/yoursharsh/sarvam-hack) · Live demo: [https://hisabvoice.pages.dev](https://hisabvoice.pages.dev) (direct: [https://hisabvoice.up.railway.app/](https://hisabvoice.up.railway.app/)) · Demo video link pending prior to final submission.
